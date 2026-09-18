@@ -1,0 +1,30 @@
+root = true
+
+[*.cs]
+
+# Indentation
+indent_style = space
+indent_size = 4
+tab_width = 4
+
+# New line
+end_of_line = crlf
+insert_final_newline = true
+
+# Braces
+csharp_new_line_before_open_brace = all
+
+# Using directives
+dotnet_sort_system_directives_first = true
+
+# var
+csharp_style_var_for_built_in_types = false
+csharp_style_var_when_type_is_apparent = true
+csharp_style_var_elsewhere = false
+
+# Expression-bodied members
+csharp_style_expression_bodied_methods = false
+csharp_style_expression_bodied_properties = true
+
+# Namespace
+csharp_style_namespace_declarations = file_scoped:warning
