@@ -15,8 +15,8 @@ public class RefreshTokenService : IRefreshTokenService
     private readonly ILogger<RefreshTokenService> _logger;
 
     public RefreshTokenService(
-        AppDbContext context, 
-        IConfiguration config, 
+        AppDbContext context,
+        IConfiguration config,
         ILogger<RefreshTokenService> logger)
     {
         _context = context;

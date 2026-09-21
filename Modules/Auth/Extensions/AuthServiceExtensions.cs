@@ -1,5 +1,6 @@
 namespace Modules.Auth.Extensions;
 
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -8,6 +9,8 @@ using Modules.AppUsers.Models;
 using Modules.Auth.Interfaces;
 using Modules.Auth.Services;
 using Shared.Data;
+using Shared.Provider;
+
 
 public static class AuthServiceExtensions
 {
@@ -16,10 +19,10 @@ public static class AuthServiceExtensions
         services.AddIdentity<AppUser, IdentityRole>(options =>
             {
                 options.Password.RequiredLength = 8;
-                options.Password.RequireNonAlphanumeric = true;
-                options.Password.RequireUppercase = true;
-                options.Password.RequireLowercase = true;
-                options.Password.RequireDigit = true;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireDigit = false;
 
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
@@ -31,6 +34,7 @@ public static class AuthServiceExtensions
         services.AddSingleton<IAccessTokenService, AccessTokenService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IGoogleAuthService, GoogleAuthService>();
+        services.AddScoped<IAuthService, AuthService>();
 
         services.AddAuthentication(options =>
         {
@@ -53,6 +57,7 @@ public static class AuthServiceExtensions
 
             options.Events = new JwtBearerEvents
             {
+                // Lấy token từ cookie
                 OnMessageReceived = context =>
                 {
                     if (context.Request.Cookies.TryGetValue("accessToken", out var token))
@@ -60,7 +65,30 @@ public static class AuthServiceExtensions
                         context.Token = token;
                     }
                     return Task.CompletedTask;
-                }
+                },
+
+                OnTokenValidated = async context =>
+                {
+                    var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<AppUser>>();
+                    var accountId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+                    if (string.IsNullOrEmpty(accountId))
+                    {
+                        context.Fail("Không tìm thấy accountId trong token");
+                        return;
+                    }
+
+                    var currentUser = await userManager.FindByIdAsync(accountId);
+
+                    if (currentUser is null || currentUser.IsLockedOut || currentUser.DeletedAt is not null)
+                    {
+                        context.Fail("Tài khoản không hợp lệ hoặc đã bị khoá");
+                        return;
+                    }
+
+                    var authInfo = new AuthInfo { CurrentUser = currentUser };
+                    context.HttpContext.Items["AuthInfo"] = authInfo;
+                },
             };
         });
 

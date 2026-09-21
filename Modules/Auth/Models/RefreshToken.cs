@@ -13,5 +13,5 @@ public class RefreshToken
 
     public AppUser AppUser { get; set; } = null!;
 
-    public bool IsActive => RevokedAt != null && ExpiresAt > DateTime.UtcNow;
+    public bool IsActive => RevokedAt is null && ExpiresAt > DateTime.UtcNow;
 }

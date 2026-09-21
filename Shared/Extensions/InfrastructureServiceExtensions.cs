@@ -3,6 +3,7 @@ namespace Shared.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Shared.Audit;
 using Shared.Data;
+using Shared.Constants;
 
 public static class InfrastructureServiceExtensions
 {
@@ -32,8 +33,8 @@ public static class InfrastructureServiceExtensions
 
         services.AddAntiforgery(options =>
         {
-            options.HeaderName = "X-CSRF-TOKEN";
-            options.Cookie.Name = "XSRF-REQUEST-TOKEN";
+            options.HeaderName = Constants.CSRF_HEADER_NAME;
+            options.Cookie.Name = Constants.CSRF_COOKIE_NAME;
             options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             options.Cookie.SameSite = SameSiteMode.Lax;

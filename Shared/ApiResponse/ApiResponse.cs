@@ -2,30 +2,36 @@ namespace Shared.Responses;
 
 public static class ApiResponse
 {
-    public static DataResponse<T> Success<T>(T data, string message = "Thành công", int statusCode = 200, string? traceId = null) =>
+    public static ReadResponse<T> Success<T>(T data, string message = "Thành công", int statusCode = 200) =>
         new()
         {
             StatusCode = statusCode,
             Message = message,
             Success = true,
-            Data = data,
-            TraceId = traceId,
+            Data = data
         };
 
-    public static ErrorResponse Error(
-        string message, int statusCode = 400, string? error = null, List<string>? errors = null, string? traceId = null) =>
+    public static BaseResponse Success(string message = "Thành công") =>
+        new()
+        {
+            StatusCode = 200,
+            Message = message,
+            Success = true
+        };
+
+    public static BaseResponse Error(
+        string message, int statusCode = 400, string? error = null, List<string>? errors = null) =>
         new()
         {
             StatusCode = statusCode,
             Message = message,
             Success = false,
             Error = error,
-            Errors = errors,
-            TraceId = traceId,
+            Errors = errors
         };
 
     public static PaginatedResponse<T> Paginated<T>(
-        List<T> data, int page, int pageSize, int totalItems, string message = "Thành công", string? traceId = null)
+        List<T> data, int page, int pageSize, int totalItems, string message = "Thành công")
     {
         var totalPages = pageSize > 0 ? (int)Math.Ceiling(totalItems / (double)pageSize) : 0;
 
@@ -35,7 +41,6 @@ public static class ApiResponse
             Message = message,
             Success = true,
             Data = data,
-            TraceId = traceId,
             Pagination = new PaginationMeta
             {
                 Page = page,
@@ -47,4 +52,28 @@ public static class ApiResponse
             },
         };
     }
+
+    public static BaseResponse NotFound(string message = "Không tìm thấy dữ liệu") =>
+        new()
+        {
+            StatusCode = 404,
+            Message = message,
+            Success = false
+        };
+
+    public static BaseResponse Unauthorized(string message = "Bạn không có quyền truy cập") =>
+        new()
+        {
+            StatusCode = 401,
+            Message = message,
+            Success = false
+        };
+
+    public static BaseResponse Forbidden(string message = "Bạn không có quyền truy cập") =>
+        new()
+        {
+            StatusCode = 403,
+            Message = message,
+            Success = false
+        };
 }

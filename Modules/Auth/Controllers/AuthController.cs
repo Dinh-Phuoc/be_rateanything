@@ -3,7 +3,6 @@ namespace Modules.Auth.Controllers;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Models;
 using Modules.AppUsers.Models;
 using Modules.Auth.DTOs;
 using Modules.Auth.Interfaces;
@@ -11,7 +10,7 @@ using Modules.Auth.Services;
 using Shared.Responses;
 
 [ApiController]
-[Route("api/auth")]
+[Route("/auth")]
 public class AuthController : ControllerBase
 {
     private const string AccessTokenCookieName = "accessToken";
@@ -19,6 +18,7 @@ public class AuthController : ControllerBase
 
     private readonly UserManager<AppUser> _userManager;
     private readonly SignInManager<AppUser> _signInManager;
+    private readonly IAuthService _authService;
     private readonly IAccessTokenService _accessTokenService;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IGoogleAuthService _googleAuthService;
@@ -30,6 +30,7 @@ public class AuthController : ControllerBase
     public AuthController(
         UserManager<AppUser> userManager,
         SignInManager<AppUser> signInManager,
+        IAuthService authService,
         IAccessTokenService accessTokenService,
         IRefreshTokenService refreshTokenService,
         IGoogleAuthService googleAuthService,
@@ -41,6 +42,7 @@ public class AuthController : ControllerBase
         _signInManager = signInManager;
         _accessTokenService = accessTokenService;
         _refreshTokenService = refreshTokenService;
+        _authService = authService;
         _googleAuthService = googleAuthService;
         _antiforgery = antiforgery;
         _config = config;
@@ -50,11 +52,8 @@ public class AuthController : ControllerBase
     [HttpGet("csrf-token")]
     public IActionResult GetCsrfToken()
     {
-        _logger.LogError(ApiResponse.Error("test", 400, traceId: HttpContext.TraceIdentifier).ToString());
-        
         var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
-
-        Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!, new CookieOptions
+        Response.Cookies.Append("XSRF-REQUEST-TOKEN", tokens.RequestToken!, new CookieOptions
         {
             HttpOnly = false,
             Secure = true,
@@ -66,32 +65,10 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
-    public async Task<IActionResult> Register(RegisterDto dto)
+    public async Task<ActionResult<BaseResponse>> Register(RegisterDto dto)
     {
-        var existingByUserName = await _userManager.FindByNameAsync(dto.UserName);
-        if (existingByUserName is not null)
-        {
-            return BadRequest(ApiResponse.Error("Username đã tồn tại", 400, traceId: HttpContext.TraceIdentifier));
-        }
-
-        var account = new AppUser
-        {
-            UserName = dto.UserName,
-            Email = dto.Email,
-        };
-
-        var result = await _userManager.CreateAsync(account, dto.Password);
-        if (!result.Succeeded)
-        {
-            var errors = result.Errors.Select(e => e.Description).ToList();
-            _logger.LogWarning("Register failed for {UserName}: {Errors}", dto.UserName, string.Join(", ", errors));
-            return BadRequest(ApiResponse.Error("Đăng ký thất bại", 400, errors: errors, traceId: HttpContext.TraceIdentifier));
-        }
-
-        _logger.LogInformation("New account registered: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-
-        await BuildAuthResponseAsync(account);
-        return Ok(ApiResponse.Success("Đăng ký thành công", traceId: HttpContext.TraceIdentifier));
+        var result = await _authService.RegisterAsync(dto);
+        return result.ToActionResult();
     }
 
     [HttpPost("login")]
@@ -104,7 +81,7 @@ public class AuthController : ControllerBase
         if (account is null)
         {
             _logger.LogWarning("Failed login attempt for unknown identifier {UserName}", dto.UserName);
-            return Unauthorized(ApiResponse.Error("Tài khoản hoặc mật khẩu không đúng", 401, traceId: HttpContext.TraceIdentifier));
+            return ApiResponse.Unauthorized("Tài khoản hoặc mật khẩu không đúng").ToActionResult();
         }
 
         var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, lockoutOnFailure: true);
@@ -112,21 +89,19 @@ public class AuthController : ControllerBase
         if (result.IsLockedOut)
         {
             _logger.LogWarning("AppUser locked out: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-            return StatusCode(423, ApiResponse.Error(
-                "Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau",
-                423, traceId: HttpContext.TraceIdentifier));
+            return ApiResponse.Error("Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau", 423).ToActionResult();
         }
 
         if (!result.Succeeded)
         {
             _logger.LogWarning("Failed login attempt for {UserName}", dto.UserName);
-            return Unauthorized(ApiResponse.Error("Tài khoản hoặc mật khẩu không đúng", 401, traceId: HttpContext.TraceIdentifier));
+            return ApiResponse.Unauthorized("Tài khoản hoặc mật khẩu không đúng").ToActionResult();
         }
 
         _logger.LogInformation("AppUser logged in: {UserName} (Id: {AccountId})", account.UserName, account.Id);
 
         await BuildAuthResponseAsync(account);
-        return Ok(ApiResponse.Success("Đăng nhập thành công", traceId: HttpContext.TraceIdentifier));
+        return ApiResponse.Success("Đăng nhập thành công").ToActionResult();
     }
 
     [HttpPost("google")]
@@ -136,13 +111,13 @@ public class AuthController : ControllerBase
 
         if (payload is null)
         {
-            return Unauthorized(ApiResponse.Error("Google ID token không hợp lệ", 401, traceId: HttpContext.TraceIdentifier));
+            return Unauthorized(ApiResponse.Error("Google ID token không hợp lệ", 401));
         }
 
         if (!payload.EmailVerified)
         {
             _logger.LogWarning("Google login rejected: email not verified for {Email}", payload.Email);
-            return Unauthorized(ApiResponse.Error("Email Google chưa được xác thực", 401, traceId: HttpContext.TraceIdentifier));
+            return Unauthorized(ApiResponse.Error("Email Google chưa được xác thực", 401));
         }
 
         // Kiểm tra đã từng đăng nhập Google trước đó chưa
@@ -171,7 +146,7 @@ public class AuthController : ControllerBase
                     var errors = createResult.Errors.Select(e => e.Description).ToList();
                     _logger.LogWarning("Google account creation failed for {Email}: {Errors}",
                         payload.Email, string.Join(", ", errors));
-                    return BadRequest(ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau", 400, errors: errors, traceId: HttpContext.TraceIdentifier));
+                    return BadRequest(ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau", 400, errors: errors));
                 }
 
                 _logger.LogInformation("New account created via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
@@ -190,36 +165,36 @@ public class AuthController : ControllerBase
                 var errors = linkResult.Errors.Select(e => e.Description).ToList();
                 _logger.LogWarning("Failed to link Google login for {Email}: {Errors}",
                     payload.Email, string.Join(", ", errors));
-                return BadRequest(ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau", 400, errors: errors, traceId: HttpContext.TraceIdentifier));
+                return BadRequest(ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau", 400, errors: errors));
             }
         }
 
         _logger.LogInformation("Account logged in via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
 
         await BuildAuthResponseAsync(account);
-        return Ok(ApiResponse.Success("Đăng nhập Google thành công", traceId: HttpContext.TraceIdentifier));
+        return Ok(ApiResponse.Success("Đăng nhập Google thành công"));
     }
 
-    [HttpPost("refresh")]
-    public async Task<IActionResult> Refresh()
+    [HttpPost("refresh-token")]
+    public async Task<BaseResponse> Refresh()
     {
         var token = Request.Cookies[RefreshTokenCookieName];
         if (string.IsNullOrEmpty(token))
         {
-            return Unauthorized(ApiResponse.Error("Không tìm thấy refresh token", 401, traceId: HttpContext.TraceIdentifier));
+            return ApiResponse.Unauthorized("Không tìm thấy refresh token");
         }
 
         var existingToken = await _refreshTokenService.GetActiveTokenAsync(token);
         if (existingToken is null)
         {
-            return Unauthorized(ApiResponse.Error("Refresh token không hợp lệ hoặc đã hết hạn", 401, traceId: HttpContext.TraceIdentifier));
+            return ApiResponse.Unauthorized("Refresh token không hợp lệ hoặc đã hết hạn");
         }
 
         await _refreshTokenService.RevokeAsync(token);
         _logger.LogInformation("Token refreshed for account {UserId}", existingToken.UserId);
 
         await BuildAuthResponseAsync(existingToken.AppUser);
-        return Ok(ApiResponse.Success("Làm mới token thành công", traceId: HttpContext.TraceIdentifier));
+        return ApiResponse.Success("Làm mới token thành công");
     }
 
     [HttpPost("logout")]
@@ -258,7 +233,7 @@ public class AuthController : ControllerBase
             HttpOnly = true,
             Secure = true,
             SameSite = SameSiteMode.Lax,
-            Path = "/api/auth",
+            Path = "/auth",
             Expires = DateTimeOffset.UtcNow.AddDays(7),
         });
     }

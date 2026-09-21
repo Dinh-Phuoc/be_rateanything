@@ -30,7 +30,7 @@ public class ValidationFilter : IAsyncActionFilter
             {
                 var errors = result.Errors.Select(e => e.ErrorMessage).ToList();
                 context.Result = new BadRequestObjectResult(
-                    ApiResponse.Error("Dữ liệu không hợp lệ", 400, errors: errors, traceId: context.HttpContext.TraceIdentifier));
+                    ApiResponse.Error("Dữ liệu không hợp lệ", 400, errors: errors));
                 return;
             }
         }

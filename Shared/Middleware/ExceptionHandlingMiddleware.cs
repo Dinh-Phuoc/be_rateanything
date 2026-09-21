@@ -49,12 +49,11 @@ public class ExceptionHandlingMiddleware
         };
 
         context.Response.StatusCode = statusCode;
-
         var response = ApiResponse.Error(
             message,
             statusCode,
-            error: _env.IsDevelopment() ? exception.ToString() : null,
-            traceId: context.TraceIdentifier);
+            error: _env.IsDevelopment() ? exception.ToString() : null
+         );
 
         await context.Response.WriteAsync(JsonSerializer.Serialize(response));
     }

@@ -5,17 +5,11 @@ public class BaseResponse
     public int StatusCode { get; set; }
     public string Message { get; set; } = string.Empty;
     public bool Success { get; set; }
-    public string? TraceId { get; set; }
-    public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-}
-
-public class ErrorResponse : BaseResponse
-{
     public string? Error { get; set; }
     public List<string>? Errors { get; set; }
 }
 
-public class DataResponse<T> : BaseResponse
+public class ReadResponse<T> : BaseResponse
 {
     public T? Data { get; set; }
 }

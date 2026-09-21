@@ -23,7 +23,7 @@ public class AntiforgeryFilter : IAsyncActionFilter
             await next();
             return;
         }
- 
+
         try
         {
             await _antiforgery.ValidateRequestAsync(context.HttpContext);
@@ -31,9 +31,9 @@ public class AntiforgeryFilter : IAsyncActionFilter
         catch (AntiforgeryValidationException)
         {
             context.Result = new Microsoft.AspNetCore.Mvc.ObjectResult(
-                ApiResponse.Error("CSRF token không hợp lệ hoặc bị thiếu", 403, traceId: context.HttpContext.TraceIdentifier))
+                ApiResponse.Unauthorized("CSRF token không hợp lệ hoặc bị thiếu"))
             {
-                StatusCode = 403,
+                StatusCode = 401,
             };
             return;
         }
