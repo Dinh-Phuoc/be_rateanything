@@ -1,9 +1,8 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Modules.AppUsers.DTOs;
 using Modules.AppUsers.Interfaces;
 using Modules.AppUsers.Models;
-using Shared.Data;
 using Shared.Provider;
 using Shared.Responses;
 
@@ -21,9 +20,20 @@ public class AppUserService : IAppUserService
     {
         try
         {
-            var user = await _userManager.FindByIdAsync(authInfo.CurrentUser.Id);
-            Console.WriteLine(JsonSerializer.Serialize(user));
-            if (user == null)
+            var query = from u in _userManager.Users
+                        where u.Id == authInfo.CurrentUser.Id
+                        select new ProfileResponseDto
+                        {
+                            Id = u.Id,
+                            FullName = u.FullName,
+                            Email = u.Email!,
+                            CreatedAt = u.CreatedAt,
+                            AvatarUrl = u.AvatarUrl!,
+                        };
+
+            var profile = await query.SingleOrDefaultAsync();
+
+            if (profile is null)
             {
                 _logger.LogError("User not found");
                 return ApiResponse.NotFound("Không tìm thấy thông tin tài khoản hợp lệ");
@@ -31,10 +41,11 @@ public class AppUserService : IAppUserService
 
             return ApiResponse.Success(new ProfileResponseDto
             {
-                Id = user.Id,
-                FullName = !string.IsNullOrEmpty(user.FullName) ? user.FullName : user.UserName!,
-                CreatedAt = user.CreatedAt,
-                AvatarUrl = user.AvatarUrl!,
+                Id = profile.Id,
+                FullName = !string.IsNullOrEmpty(profile.FullName) ? profile.FullName : "Test User",
+                Email = profile.Email,
+                CreatedAt = profile.CreatedAt,
+                AvatarUrl = profile.AvatarUrl,
             });
         }
         catch (Exception ex)

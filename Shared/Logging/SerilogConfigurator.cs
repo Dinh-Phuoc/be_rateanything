@@ -8,7 +8,7 @@ using X.Serilog.Sinks.Telegram.Extensions;
 using X.Serilog.Sinks.Telegram.Configuration;
 using X.Serilog.Sinks.Telegram.Batch.Rules;
 using Shared.Extensions;
-
+using Serilog.Core;
 
 public static class SerilogConfigurator
 {
@@ -22,15 +22,24 @@ public static class SerilogConfigurator
         var telegramBotToken = Environment.GetEnvironmentVariable("Telegram__BotToken");
         var telegramChatId = Environment.GetEnvironmentVariable("Telegram__ChatId");
 
+        var levelSwitch = new LoggingLevelSwitch(LogEventLevel.Warning);
+
         var loggerConfig = new LoggerConfiguration()
-            .MinimumLevel.Information()
+            .MinimumLevel.ControlledBy(levelSwitch)
             .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
             .Enrich.FromLogContext()
-            .WriteTo.Console()
-            .WriteTo.File("Logs/log-.txt", rollingInterval: RollingInterval.Day)
-            .WriteTo.WriteToMySqlBatched(connectionStringForLog);
+            .WriteTo.File(
+                "Logs/log-.txt",
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 30,
+                fileSizeLimitBytes: 50_000_000,
+                rollOnFileSizeLimit: true)
+            .WriteTo.Async(a => a.Logger(lc => lc
+                .Filter.ByIncludingOnly(e => e.Level >= LogEventLevel.Warning)
+                .WriteTo.WriteToMySqlBatched(connectionStringForLog)));
 
+        // Gửi thông báo lỗi đến Telegram
         if (!string.IsNullOrEmpty(telegramBotToken) && !string.IsNullOrEmpty(telegramChatId))
         {
             loggerConfig = loggerConfig.WriteTo.Telegram(config =>
@@ -38,6 +47,7 @@ public static class SerilogConfigurator
                 config.Token = telegramBotToken;
                 config.ChatId = telegramChatId;
                 config.Mode = LoggingMode.Logs;
+                config.BatchPostingLimit = 1;
 
                 config.BatchEmittingRulesConfiguration = new BatchEmittingRulesConfiguration
                 {
@@ -56,23 +66,7 @@ public static class SerilogConfigurator
                     IncludeException = true,
                     IncludeProperties = false,
                 };
-            }, null!, LogEventLevel.Warning);
-
-            loggerConfig = loggerConfig.WriteTo.Telegram(config =>
-            {
-                config.Token = telegramBotToken;
-                config.ChatId = telegramChatId;
-                config.Mode = LoggingMode.Logs;
-                config.BatchPostingLimit = 1;
-
-                config.FormatterConfiguration = new FormatterConfiguration
-                {
-                    UseEmoji = true,
-                    ReadableApplicationName = "RateAnything API",
-                    IncludeException = true,
-                    IncludeProperties = false,
-                };
-            }, null!, LogEventLevel.Fatal);
+            }, null!, LogEventLevel.Error);
         }
 
         Log.Logger = loggerConfig.CreateLogger();

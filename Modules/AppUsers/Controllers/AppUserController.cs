@@ -19,6 +19,7 @@ public class AppUserController : ControllerBase
     {
         _appUserService = appUserService;
     }
+
     [HttpGet("profile")]
     public async Task<IActionResult> GetProfile()
     {

@@ -53,8 +53,8 @@ public class ExceptionHandlingMiddleware
             message,
             statusCode,
             error: _env.IsDevelopment() ? exception.ToString() : null
-         );
-
+         ).ToActionResult();
+        System.Console.WriteLine(JsonSerializer.Serialize(response));
         await context.Response.WriteAsync(JsonSerializer.Serialize(response));
     }
 }

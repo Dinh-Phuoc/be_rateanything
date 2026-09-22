@@ -10,7 +10,7 @@ using Modules.Auth.Interfaces;
 using Modules.Auth.Services;
 using Shared.Data;
 using Shared.Provider;
-
+using Shared.Responses;
 
 public static class AuthServiceExtensions
 {
@@ -89,6 +89,18 @@ public static class AuthServiceExtensions
                     var authInfo = new AuthInfo { CurrentUser = currentUser };
                     context.HttpContext.Items["AuthInfo"] = authInfo;
                 },
+
+                OnChallenge = async context =>
+                {
+                    context.HandleResponse();
+
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.ContentType = "application/json";
+
+                    var response = ApiResponse.Unauthorized("Vui lòng đăng nhập để tiếp tục");
+
+                    await context.Response.WriteAsJsonAsync(response);
+                }
             };
         });
 

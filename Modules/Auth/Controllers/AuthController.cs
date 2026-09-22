@@ -111,13 +111,13 @@ public class AuthController : ControllerBase
 
         if (payload is null)
         {
-            return Unauthorized(ApiResponse.Error("Google ID token không hợp lệ", 401));
+            return ApiResponse.Unauthorized("Google ID token không hợp lệ").ToActionResult();
         }
 
         if (!payload.EmailVerified)
         {
             _logger.LogWarning("Google login rejected: email not verified for {Email}", payload.Email);
-            return Unauthorized(ApiResponse.Error("Email Google chưa được xác thực", 401));
+            return ApiResponse.Unauthorized("Email Google chưa được xác thực").ToActionResult();
         }
 
         // Kiểm tra đã từng đăng nhập Google trước đó chưa
@@ -146,7 +146,8 @@ public class AuthController : ControllerBase
                     var errors = createResult.Errors.Select(e => e.Description).ToList();
                     _logger.LogWarning("Google account creation failed for {Email}: {Errors}",
                         payload.Email, string.Join(", ", errors));
-                    return BadRequest(ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau", 400, errors: errors));
+
+                    return ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau", 400, errors: errors).ToActionResult();
                 }
 
                 _logger.LogInformation("New account created via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
@@ -165,36 +166,36 @@ public class AuthController : ControllerBase
                 var errors = linkResult.Errors.Select(e => e.Description).ToList();
                 _logger.LogWarning("Failed to link Google login for {Email}: {Errors}",
                     payload.Email, string.Join(", ", errors));
-                return BadRequest(ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau", 400, errors: errors));
+                return ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau", 400, errors: errors).ToActionResult();
             }
         }
 
         _logger.LogInformation("Account logged in via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
 
         await BuildAuthResponseAsync(account);
-        return Ok(ApiResponse.Success("Đăng nhập Google thành công"));
+        return ApiResponse.Success("Đăng nhập Google thành công").ToActionResult();
     }
 
     [HttpPost("refresh-token")]
-    public async Task<BaseResponse> Refresh()
+    public async Task<IActionResult> Refresh()
     {
         var token = Request.Cookies[RefreshTokenCookieName];
         if (string.IsNullOrEmpty(token))
         {
-            return ApiResponse.Unauthorized("Không tìm thấy refresh token");
+            return ApiResponse.Unauthorized("Không tìm thấy refresh token").ToActionResult();
         }
 
         var existingToken = await _refreshTokenService.GetActiveTokenAsync(token);
         if (existingToken is null)
         {
-            return ApiResponse.Unauthorized("Refresh token không hợp lệ hoặc đã hết hạn");
+            return ApiResponse.Unauthorized("Refresh token không hợp lệ hoặc đã hết hạn").ToActionResult();
         }
 
         await _refreshTokenService.RevokeAsync(token);
         _logger.LogInformation("Token refreshed for account {UserId}", existingToken.UserId);
 
         await BuildAuthResponseAsync(existingToken.AppUser);
-        return ApiResponse.Success("Làm mới token thành công");
+        return ApiResponse.Success("Làm mới token thành công").ToActionResult();
     }
 
     [HttpPost("logout")]
@@ -209,7 +210,7 @@ public class AuthController : ControllerBase
         Response.Cookies.Delete(RefreshTokenCookieName, new CookieOptions { Path = "/api/auth" });
         Response.Cookies.Delete(AccessTokenCookieName, new CookieOptions { Path = "/" });
 
-        return NoContent();
+        return ApiResponse.Success("Đăng xuất thành công").ToActionResult();
     }
 
     private async Task BuildAuthResponseAsync(AppUser account)
@@ -217,7 +218,8 @@ public class AuthController : ControllerBase
         var accessToken = _accessTokenService.GenerateToken(account);
         var refreshToken = await _refreshTokenService.GenerateAsync(account);
 
-        var accessTokenExpiryMinutes = double.Parse(_config["Jwt:ExpiryMinutes"] ?? "60");
+        // var accessTokenExpiryMinutes = double.Parse(_config["Jwt:ExpiryMinutes"] ?? "60");
+        var accessTokenExpiryMinutes = 15;
 
         Response.Cookies.Append(AccessTokenCookieName, accessToken, new CookieOptions
         {
@@ -225,7 +227,7 @@ public class AuthController : ControllerBase
             Secure = true,
             SameSite = SameSiteMode.Lax,
             Path = "/",
-            Expires = DateTimeOffset.UtcNow.AddMinutes(accessTokenExpiryMinutes),
+            Expires = DateTimeOffset.UtcNow.AddSeconds(accessTokenExpiryMinutes),
         });
 
         Response.Cookies.Append(RefreshTokenCookieName, refreshToken.Token, new CookieOptions
