@@ -7,5 +7,5 @@ namespace Modules.AppUsers.Interfaces;
 public interface IAppUserService
 {
 
-    Task<BaseResponse> GetProfileAsync(AuthInfo authInfo);
+    Task<BaseResponse> GetProfileAsync(AuthInfo authInfo, string? userId);
 }

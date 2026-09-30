@@ -21,9 +21,9 @@ public class AppUserController : ControllerBase
     }
 
     [HttpGet("profile")]
-    public async Task<IActionResult> GetProfile()
+    public async Task<IActionResult> GetProfile([FromQuery] string? userId)
     {
-        var response = await _appUserService.GetProfileAsync(AuthInfo);
+        var response = await _appUserService.GetProfileAsync(AuthInfo, userId);
         return response.ToActionResult();
     }
 }

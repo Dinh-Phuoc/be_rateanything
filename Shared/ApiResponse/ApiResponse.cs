@@ -30,25 +30,46 @@ public static class ApiResponse
             Errors = errors
         };
 
-    public static PaginatedResponse<T> Paginated<T>(
-        List<T> data, int page, int pageSize, int totalItems, string message = "Thành công")
+    public static PagePaginatedResponse<T> PagePaginated<T>(
+        List<T> data, int currentPage, int pageSize, int totalItems, string message = "Thành công")
     {
         var totalPages = pageSize > 0 ? (int)Math.Ceiling(totalItems / (double)pageSize) : 0;
 
-        return new PaginatedResponse<T>
+        return new PagePaginatedResponse<T>
         {
             StatusCode = 200,
             Message = message,
             Success = true,
             Data = data,
-            Pagination = new PaginationMeta
+            Error = null,
+            Errors = null,
+            PagePagination = new PagePaginationMeta
             {
-                Page = page,
+                CurrentPage = currentPage,
                 PageSize = pageSize,
                 TotalItems = totalItems,
                 TotalPages = totalPages,
-                HasNext = page < totalPages,
-                HasPrev = page > 1,
+                HasNext = currentPage < totalPages,
+                HasPrev = currentPage > 1,
+            },
+        };
+    }
+
+    public static CursorPaginatedResponse<T> CursorPaginated<T>(
+        List<T> data, string? nextCursor, bool hasNext, string message = "Thành công")
+    {
+        return new CursorPaginatedResponse<T>
+        {
+            StatusCode = 200,
+            Message = message,
+            Success = true,
+            Data = data,
+            Error = null,
+            Errors = null,
+            CursorPagination = new CursorPaginationMeta
+            {
+                NextCursor = nextCursor,
+                HasNext = hasNext,
             },
         };
     }

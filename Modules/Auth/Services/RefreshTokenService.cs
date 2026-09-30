@@ -5,6 +5,7 @@ using Shared.Data;
 using Modules.Auth.Models;
 using Modules.Auth.Interfaces;
 using Modules.AppUsers.Models;
+using System.Text.Json;
 
 namespace Modules.Auth.Services;
 
@@ -74,7 +75,6 @@ public class RefreshTokenService : IRefreshTokenService
     {
         var hashedToken = HashToken(token);
         var refreshToken = await _context.RefreshTokens.FirstOrDefaultAsync(rt => rt.Token == hashedToken);
-
         if (refreshToken is null)
         {
             _logger.LogWarning("Attempted to revoke non-existent refresh token");

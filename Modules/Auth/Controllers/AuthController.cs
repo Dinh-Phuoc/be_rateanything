@@ -61,7 +61,7 @@ public class AuthController : ControllerBase
             Path = "/",
         });
 
-        return NoContent();
+        return ApiResponse.Success("CSRF token generated successfully").ToActionResult();
     }
 
     [HttpPost("register")]
@@ -188,6 +188,7 @@ public class AuthController : ControllerBase
         var existingToken = await _refreshTokenService.GetActiveTokenAsync(token);
         if (existingToken is null)
         {
+            _logger.LogWarning("Invalid refresh token: {Token}", token);
             return ApiResponse.Unauthorized("Refresh token không hợp lệ hoặc đã hết hạn").ToActionResult();
         }
 

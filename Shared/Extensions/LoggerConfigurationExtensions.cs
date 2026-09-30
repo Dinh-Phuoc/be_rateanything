@@ -14,12 +14,11 @@ public static class LoggerConfigurationExtensions
         var batchingOptions = new BatchingOptions
         {
             BatchSizeLimit = 50,
-            BufferingTimeLimit = TimeSpan.FromSeconds(5),   // ← đổi tên từ "Period" thành "BufferingTimeLimit"
+            BufferingTimeLimit = TimeSpan.FromSeconds(5),
             EagerlyEmitFirstEvent = true,
             QueueLimit = 10000,
         };
 
-        // ← Không cần "new PeriodicBatchingSink(...)" bọc lại nữa — gọi thẳng .Sink() với batchingOptions
         return sinkConfiguration.Sink(batchingSink, batchingOptions);
     }
 }

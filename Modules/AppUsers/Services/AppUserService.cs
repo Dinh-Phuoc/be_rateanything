@@ -16,12 +16,12 @@ public class AppUserService : IAppUserService
         _logger = logger;
     }
 
-    public async Task<BaseResponse> GetProfileAsync(AuthInfo authInfo)
+    public async Task<BaseResponse> GetProfileAsync(AuthInfo authInfo, string? userId)
     {
         try
         {
             var query = from u in _userManager.Users
-                        where u.Id == authInfo.CurrentUser.Id
+                        where u.Id == (userId ?? authInfo.CurrentUser.Id)
                         select new ProfileResponseDto
                         {
                             Id = u.Id,

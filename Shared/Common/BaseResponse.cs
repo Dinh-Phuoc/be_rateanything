@@ -14,9 +14,9 @@ public class ReadResponse<T> : BaseResponse
     public T? Data { get; set; }
 }
 
-public class PaginationMeta
+public class PagePaginationMeta
 {
-    public int Page { get; set; }
+    public int CurrentPage { get; set; }
     public int PageSize { get; set; }
     public int TotalItems { get; set; }
     public int TotalPages { get; set; }
@@ -24,8 +24,20 @@ public class PaginationMeta
     public bool HasPrev { get; set; }
 }
 
-public class PaginatedResponse<T> : BaseResponse
+public class CursorPaginationMeta
+{
+    public string? NextCursor { get; set; }
+    public bool HasNext { get; set; }
+}
+
+public class PagePaginatedResponse<T> : BaseResponse
 {
     public List<T> Data { get; set; } = new();
-    public PaginationMeta Pagination { get; set; } = new();
+    public PagePaginationMeta PagePagination { get; set; } = new();
+}
+
+public class CursorPaginatedResponse<T> : BaseResponse
+{
+    public List<T> Data { get; set; } = new();
+    public CursorPaginationMeta CursorPagination { get; set; } = new();
 }

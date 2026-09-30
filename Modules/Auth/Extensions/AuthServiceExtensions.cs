@@ -74,7 +74,7 @@ public static class AuthServiceExtensions
 
                     if (string.IsNullOrEmpty(accountId))
                     {
-                        context.Fail("Không tìm thấy accountId trong token");
+                        context.HttpContext.Items["AuthInfo"] = null;
                         return;
                     }
 

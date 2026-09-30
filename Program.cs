@@ -4,6 +4,8 @@ using Shared.Extensions;
 using Shared.Logging;
 using Modules.Auth.Extensions;
 using Modules.AppUsers.Extensions;
+using Modules.Posts.Extensions;
+using Modules.Uploads.Extensions;
 
 Env.Load();
 SerilogConfigurator.Configure();
@@ -19,6 +21,8 @@ try
         .AddInfrastructure(builder.Configuration)
         .AddAuthModule(builder.Configuration)
         .AddAppUsersModule()
+        .AddPostModule()
+        .AddUploadsModule(builder.Configuration)
         .AddApiServices();
 
     var app = builder.Build();
