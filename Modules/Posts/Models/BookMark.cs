@@ -1,13 +1,12 @@
-using Modules.AppUsers.Models;
-
 namespace Modules.Posts.Models;
+
 public class Bookmark
 {
     public Guid Id { get; set; }
 
-    public Guid PostId { get; set; }
+    public required Guid PostId { get; set; }
 
-    public string UserId { get; set; } = string.Empty;
+    public required string UserId { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Modules.Posts.DTOs;
 using Shared.Helpers;
 using Shared.Helpers.CursorType;
+using System.Text.Json;
 
 namespace Modules.Posts.Services;
 
@@ -76,7 +77,104 @@ public class PostService : IPostService
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error creating post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau", 500);
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau", 400);
+        }
+    }
+
+    public async Task<BaseResponse> GetPostByIdAsync(
+    Guid id,
+    AuthInfo? authInfo)
+    {
+        try
+        {
+            var userId = authInfo?.CurrentUser?.Id;
+
+            var post = await _context.Posts
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Where(post => post.Id == id)
+                .Select(post => new
+                {
+                    post.Id,
+                    post.Content,
+                    post.Rating,
+                    post.LikeCount,
+                    post.DislikeCount,
+                    post.CommentCount,
+                    post.CreatedAt,
+
+                    Author = new
+                    {
+                        post.Author.Id,
+                        post.Author.UserName,
+                        post.Author.AvatarUrl
+                    },
+
+                    Images = post.Images
+                        .Select(image => new
+                        {
+                            image.Url,
+                            image.PublicId,
+                            image.Width,
+                            image.Height
+                        })
+                        .ToList(),
+
+                    Links = post.Links
+                        .Select(link => new
+                        {
+                            link.Url,
+                            link.Type
+                        })
+                        .ToList(),
+
+                    MyReaction = userId == null
+                        ? null
+                        : post.Reactions
+                            .Where(reaction => reaction.UserId == userId)
+                            .Select(reaction => (ReactionType?)reaction.Type)
+                            .FirstOrDefault(),
+
+                    IsBookmarked = userId != null &&
+                        post.Bookmarks
+                            .Any(bookmark => bookmark.UserId == userId)
+                })
+                .FirstOrDefaultAsync();
+
+            if (post is null)
+            {
+                return ApiResponse.NotFound(
+                    "Không tìm thấy bài viết"
+                );
+            }
+
+            return ApiResponse.Success(post);
+        }
+        catch (DbException exception)
+        {
+            _logger.LogError(
+                exception,
+                "DbException while getting post by id {PostId}",
+                id
+            );
+
+            return ApiResponse.Error(
+                "Có lỗi xảy ra, vui lòng thử lại sau",
+                exception.ErrorCode
+            );
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Error getting post by id {PostId}",
+                id
+            );
+
+            return ApiResponse.Error(
+                "Có lỗi xảy ra, vui lòng thử lại sau",
+                400
+            );
         }
     }
 
@@ -87,8 +185,13 @@ public class PostService : IPostService
         try
         {
             var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
-
             var posts = _context.Posts.AsNoTracking();
+            var parsedQuery = ClientQueryParser.ParseQuery(clientQuery.Query);
+            if (parsedQuery.Count() > 0)
+            {
+                var filterExpression = ClientQueryParser.BuildFilterExpression<Post>(parsedQuery);
+                posts = posts.Where(filterExpression);
+            }
 
             // Search
             if (!string.IsNullOrWhiteSpace(clientQuery.Search))
@@ -142,7 +245,7 @@ public class PostService : IPostService
                     Author = new
                     {
                         post.Author.Id,
-                        post.Author.FullName,
+                        post.Author.UserName,
                         post.Author.AvatarUrl
                     },
 
@@ -295,7 +398,7 @@ public class PostService : IPostService
                     Author = new
                     {
                         post.Author.Id,
-                        post.Author.FullName,
+                        post.Author.UserName,
                         post.Author.AvatarUrl
                     },
 
@@ -430,17 +533,171 @@ public class PostService : IPostService
         }
     }
 
+    public async Task<BaseResponse> BookmarkPostAsync(Guid postId, bool isBookmarked, AuthInfo authInfo)
+    {
+        try
+        {
+            string userId = authInfo.CurrentUser.Id;
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == postId);
+            if (post is null) return ApiResponse.NotFound("Không tìm thấy bài viết");
+
+            var existing = await _context.Bookmarks.FirstOrDefaultAsync(b => b.PostId == postId && b.UserId == userId);
+
+            if (existing is not null)
+            {
+                if (isBookmarked) return ApiResponse.Empty();
+                _context.Bookmarks.Remove(existing);
+            }
+            else
+            {
+                if (!isBookmarked) return ApiResponse.Empty();
+                _context.Bookmarks.Add(new Bookmark
+                {
+                    Id = Guid.NewGuid(),
+                    PostId = postId,
+                    UserId = userId,
+                });
+            }
+
+            await _context.SaveChangesAsync();
+
+            return ApiResponse.Success();
+        }
+        catch (DbException exception)
+        {
+            _logger.LogError(exception, "DbException while bookmarking post");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Error bookmarking post");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            throw;
+        }
+    }
+
+    public async Task<BaseResponse> GetBookmarksAsync(ClientQuery clientQuery, AuthInfo authInfo)
+    {
+        try
+        {
+            string userId = authInfo.CurrentUser.Id;
+            var bookmarks = _context.Bookmarks.Where(b => b.UserId == userId).AsNoTracking();
+
+            // Search
+            if (!string.IsNullOrWhiteSpace(clientQuery.Search))
+            {
+                var search = clientQuery.Search.Trim();
+                bookmarks = bookmarks.Where(b =>
+                    EF.Functions.Like(
+                        b.Post.Content,
+                        $"%{search}%"
+                    ) ||
+                    EF.Functions.Like(
+                        b.Post.Author.UserName,
+                        $"%{search}%"
+                    ));
+            }
+
+            // Cursor
+            if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
+            {
+                var cursor = CursorHelper.Decode<BookmarkCursor>(clientQuery.Cursor);
+                if (cursor is null)
+                {
+                    return ApiResponse.Error("Cursor không hợp lệ");
+                }
+            }
+
+            var query = bookmarks
+                .OrderByDescending(b => b.CreatedAt)
+                .ThenByDescending(b => b.Id)
+                .Take(clientQuery.PageSize + 1)
+                .AsSplitQuery()
+                .Select(b => new
+                {
+                    b.Id,
+                    b.PostId,
+                    b.CreatedAt,
+
+                    Post = new
+                    {
+                        b.Post.Id,
+                        b.Post.Content,
+                        b.Post.Rating,
+                        b.Post.LikeCount,
+                        b.Post.DislikeCount,
+                        b.Post.CommentCount,
+                        b.Post.CreatedAt,
+
+                        Author = new
+                        {
+                            b.Post.Author.Id,
+                            b.Post.Author.UserName,
+                            b.Post.Author.AvatarUrl
+                        },
+
+                        Images = b.Post.Images
+                        .Select(image => new
+                        {
+                            image.Url,
+                            image.PublicId,
+                            image.Width,
+                            image.Height
+                        })
+                        .ToList(),
+
+                        Links = b.Post.Links
+                        .Select(link => new
+                        {
+                            link.Url,
+                            link.Type
+                        })
+                        .ToList()
+                    }
+                });
+
+            var bookmarksResult = await query.ToListAsync();
+
+            var hasNextPage = bookmarksResult.Count > clientQuery.PageSize;
+
+            if (hasNextPage)
+            {
+                bookmarksResult = bookmarksResult.Take(clientQuery.PageSize).ToList();
+            }
+
+            string? nextCursor = null;
+
+            if (hasNextPage && bookmarksResult.Count > 0)
+            {
+                var lastBookmark = bookmarksResult[^1];
+                nextCursor = CursorHelper.Encode(new BookmarkCursor(lastBookmark.CreatedAt, lastBookmark.Id));
+            }
+
+            return ApiResponse.CursorPaginated(bookmarksResult, nextCursor, hasNextPage);
+        }
+        catch (DbException exception)
+        {
+            _logger.LogError(exception, "DbException while getting bookmarks");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Error getting bookmarks");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+    }
+
+    public async Task<BaseResponse> GetLinksAsync(ClientQuery query, AuthInfo authInfo)
+    {
+        throw new NotImplementedException();
+    }
+
     public async Task<BaseResponse> UpdatePostAsync(Post post, AuthInfo authInfo)
     {
         throw new NotImplementedException();
     }
 
     public async Task<BaseResponse> DeletePostAsync(Guid id, AuthInfo authInfo)
-    {
-        throw new NotImplementedException();
-    }
-
-    public async Task<ReadResponse<Post>> GetLatestPostsAsync(int limit = 10, int page = 1)
     {
         throw new NotImplementedException();
     }

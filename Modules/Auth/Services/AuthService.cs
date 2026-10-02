@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.AspNetCore.Identity;
 using Modules.AppUsers.Models;
 using Modules.Auth.DTOs;
@@ -17,27 +18,40 @@ public class AuthService : IAuthService
 
     public async Task<BaseResponse> RegisterAsync(RegisterDto dto)
     {
-        var existingByUserName = await _userManager.FindByNameAsync(dto.UserName);
-        if (existingByUserName is not null)
+        try
         {
-            return ApiResponse.Error("Tên đăng nhập đã tồn tại");
+            var existingByEmail = await _userManager.FindByEmailAsync(dto.Email);
+            if (existingByEmail is not null)
+            {
+                return ApiResponse.Error("Email đã tồn tại");
+            }
+
+            var account = new AppUser
+            {
+                UserName = dto.UserName,
+                Email = dto.Email,
+            };
+
+            var result = await _userManager.CreateAsync(account, dto.Password);
+            if (!result.Succeeded)
+            {
+                var errors = result.Errors.Select(e => e.Description).ToList();
+                _logger.LogWarning("Register failed for {UserName}: {Errors}", dto.UserName, string.Join(", ", errors));
+                return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng kiểm tra lại thông tin");
+            }
+
+            _logger.LogInformation("New account registered: {UserName} (Id: {AccountId})", account.UserName, account.Id);
+            return ApiResponse.Success("Đăng ký tài khoản thành công");
         }
-
-        var account = new AppUser
+        catch (DbException ex)
         {
-            UserName = dto.UserName,
-            Email = dto.Email,
-        };
-
-        var result = await _userManager.CreateAsync(account, dto.Password);
-        if (!result.Succeeded)
-        {
-            var errors = result.Errors.Select(e => e.Description).ToList();
-            _logger.LogWarning("Register failed for {UserName}: {Errors}", dto.UserName, string.Join(", ", errors));
-            return ApiResponse.Error("Đăng ký tài khoản thất bại", errors: errors);
+            _logger.LogError("Register failed with database error: {Exception}", ex);
+            return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
         }
-
-        _logger.LogInformation("New account registered: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-        return ApiResponse.Success("Đăng ký tài khoản thành công");
+        catch (Exception ex)
+        {
+            _logger.LogError("Register failed: {Exception}", ex.Message);
+            return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
+        }
     }
 }

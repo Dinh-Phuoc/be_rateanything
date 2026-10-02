@@ -7,9 +7,13 @@ public class RegisterValidator : AbstractValidator<RegisterDto>
     {
         RuleFor(x => x.UserName)
             .NotEmpty()
-            .WithMessage("Tên tài khoản không được để trống")
-            .MinimumLength(3)
-            .WithMessage("Tên tài khoản phải có ít nhất 3 ký tự");
+            .WithMessage("Tên người dùng không được để trống")
+            .MinimumLength(5)
+            .WithMessage("Tên người dùng phải có ít nhất 5 ký tự")
+            .MaximumLength(50)
+            .WithMessage("Tên người dùng không được vượt quá 50 ký tự")
+            .Matches(@"^[a-zA-Z0-9_.@]+$")
+            .WithMessage("Tên người dùng chỉ được chứa chữ cái, số, dấu gạch dưới (_), dấu chấm (.) và @");
 
         RuleFor(x => x.Email)
             .NotEmpty()

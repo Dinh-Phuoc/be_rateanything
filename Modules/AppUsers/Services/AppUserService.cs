@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Modules.AppUsers.DTOs;
@@ -25,7 +26,7 @@ public class AppUserService : IAppUserService
                         select new ProfileResponseDto
                         {
                             Id = u.Id,
-                            FullName = u.FullName,
+                            UserName = u.UserName!,
                             Email = u.Email!,
                             CreatedAt = u.CreatedAt,
                             AvatarUrl = u.AvatarUrl!,
@@ -42,16 +43,21 @@ public class AppUserService : IAppUserService
             return ApiResponse.Success(new ProfileResponseDto
             {
                 Id = profile.Id,
-                FullName = !string.IsNullOrEmpty(profile.FullName) ? profile.FullName : "Test User",
+                UserName = !string.IsNullOrEmpty(profile.UserName) ? profile.UserName : "Test User",
                 Email = profile.Email,
                 CreatedAt = profile.CreatedAt,
                 AvatarUrl = profile.AvatarUrl,
             });
         }
+        catch (DbException ex)
+        {
+            _logger.LogError("Failed to get profile with database error: {Exception}", ex);
+            return ApiResponse.Error("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting profile");
-            return ApiResponse.Error(ex.Message);
+            return ApiResponse.Error("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
         }
     }
 }

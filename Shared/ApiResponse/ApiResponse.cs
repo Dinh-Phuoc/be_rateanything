@@ -19,6 +19,8 @@ public static class ApiResponse
             Success = true
         };
 
+    public static BaseResponse Empty(string message = "Không có hành động nào xảy ra") => Success(message);
+
     public static BaseResponse Error(
         string message, int statusCode = 400, string? error = null, List<string>? errors = null) =>
         new()
@@ -29,6 +31,10 @@ public static class ApiResponse
             Error = error,
             Errors = errors
         };
+
+    public static BaseResponse TooManyRequests(
+        string message = "Bạn thao tác quá nhanh. Vui lòng thử lại sau.") =>
+        Error(message, 429);
 
     public static PagePaginatedResponse<T> PagePaginated<T>(
         List<T> data, int currentPage, int pageSize, int totalItems, string message = "Thành công")

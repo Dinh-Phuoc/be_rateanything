@@ -1,5 +1,6 @@
 namespace Modules.Auth.Controllers;
 
+using System.Data.Common;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -74,106 +75,130 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginDto dto)
     {
-        // Cho phép nhập UserName HOẶC Email vào cùng 1 field
-        var account = await _userManager.FindByNameAsync(dto.UserName)
-            ?? await _userManager.FindByEmailAsync(dto.UserName);
-
-        if (account is null)
+        try
         {
-            _logger.LogWarning("Failed login attempt for unknown identifier {UserName}", dto.UserName);
-            return ApiResponse.Unauthorized("Tài khoản hoặc mật khẩu không đúng").ToActionResult();
+            var account = await _userManager.FindByEmailAsync(dto.Email);
+
+            if (account is null)
+            {
+                _logger.LogWarning("Failed login attempt for unknown identifier {Email}", dto.Email);
+                return ApiResponse.Error("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
+            }
+
+            var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, lockoutOnFailure: true);
+
+            if (result.IsLockedOut)
+            {
+                _logger.LogWarning("AppUser locked out: {UserName} (Id: {AccountId})", account.UserName, account.Id);
+                return ApiResponse.Error("Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau", 423).ToActionResult();
+            }
+
+            if (!result.Succeeded)
+            {
+                _logger.LogWarning("Failed login attempt for {Email}", dto.Email);
+                return ApiResponse.Error("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
+            }
+
+            _logger.LogInformation("AppUser logged in: {UserName} (Id: {AccountId})", account.UserName, account.Id);
+
+            await BuildAuthResponseAsync(account);
+            return ApiResponse.Success("Đăng nhập thành công").ToActionResult();
         }
-
-        var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, lockoutOnFailure: true);
-
-        if (result.IsLockedOut)
+        catch (DbException ex)
         {
-            _logger.LogWarning("AppUser locked out: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-            return ApiResponse.Error("Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau", 423).ToActionResult();
+            _logger.LogWarning("Failed login attempt with database error: {Exception}", ex);
+            return ApiResponse.Error("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
         }
-
-        if (!result.Succeeded)
+        catch (Exception ex)
         {
-            _logger.LogWarning("Failed login attempt for {UserName}", dto.UserName);
-            return ApiResponse.Unauthorized("Tài khoản hoặc mật khẩu không đúng").ToActionResult();
+            _logger.LogError("Failed login attempt: {Exception}", ex.Message);
+            return ApiResponse.Error("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
+            throw;
         }
-
-        _logger.LogInformation("AppUser logged in: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-
-        await BuildAuthResponseAsync(account);
-        return ApiResponse.Success("Đăng nhập thành công").ToActionResult();
     }
 
     [HttpPost("google")]
     public async Task<IActionResult> GoogleLogin(GoogleLoginDto dto)
     {
-        var payload = await _googleAuthService.VerifyIdTokenAsync(dto.IdToken);
-
-        if (payload is null)
+        try
         {
-            return ApiResponse.Unauthorized("Google ID token không hợp lệ").ToActionResult();
-        }
+            var payload = await _googleAuthService.VerifyIdTokenAsync(dto.IdToken);
 
-        if (!payload.EmailVerified)
-        {
-            _logger.LogWarning("Google login rejected: email not verified for {Email}", payload.Email);
-            return ApiResponse.Unauthorized("Email Google chưa được xác thực").ToActionResult();
-        }
+            if (payload is null)
+            {
+                return ApiResponse.Unauthorized("Google ID token không hợp lệ").ToActionResult();
+            }
 
-        // Kiểm tra đã từng đăng nhập Google trước đó chưa
-        var account = await _userManager.FindByLoginAsync(GoogleLoginProvider, payload.Subject);
+            if (!payload.EmailVerified)
+            {
+                _logger.LogWarning("Google login rejected: email not verified for {Email}", payload.Email);
+                return ApiResponse.Unauthorized("Email Google chưa được xác thực").ToActionResult();
+            }
 
-        if (account is null)
-        {
-            // Chưa từng dùng Google — kiểm tra email đã tồn tại chưa
-            account = await _userManager.FindByEmailAsync(payload.Email);
+            // Kiểm tra đã từng đăng nhập Google trước đó chưa
+            var account = await _userManager.FindByLoginAsync(GoogleLoginProvider, payload.Subject);
 
             if (account is null)
             {
-                // Hoàn toàn user mới — tạo account, dùng Email làm UserName
-                account = new AppUser
-                {
-                    UserName = payload.Email,
-                    Email = payload.Email,
-                    FullName = payload.Name ?? payload.Email,
-                    AvatarUrl = payload.Picture,
-                    EmailConfirmed = true,
-                };
+                // Chưa từng dùng Google — kiểm tra email đã tồn tại chưa
+                account = await _userManager.FindByEmailAsync(payload.Email);
 
-                var createResult = await _userManager.CreateAsync(account);
-                if (!createResult.Succeeded)
+                if (account is null)
                 {
-                    var errors = createResult.Errors.Select(e => e.Description).ToList();
-                    _logger.LogWarning("Google account creation failed for {Email}: {Errors}",
-                        payload.Email, string.Join(", ", errors));
+                    // Hoàn toàn user mới — tạo account, dùng Email làm UserName
+                    account = new AppUser
+                    {
+                        UserName = payload.Name,
+                        Email = payload.Email,
+                        AvatarUrl = payload.Picture,
+                        EmailConfirmed = true,
+                    };
 
-                    return ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau", 400, errors: errors).ToActionResult();
+                    var createResult = await _userManager.CreateAsync(account);
+                    if (!createResult.Succeeded)
+                    {
+                        var errors = createResult.Errors.Select(e => e.Description).ToList();
+                        _logger.LogWarning("Google account creation failed for {Email}: {Errors}",
+                            payload.Email, string.Join(", ", errors));
+
+                        return ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau").ToActionResult();
+                    }
+
+                    _logger.LogInformation("New account created via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
+                }
+                else
+                {
+                    _logger.LogInformation("Linking Google login to existing account: {Email} (Id: {AccountId})", account.Email, account.Id);
                 }
 
-                _logger.LogInformation("New account created via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
-            }
-            else
-            {
-                _logger.LogInformation("Linking Google login to existing account: {Email} (Id: {AccountId})", account.Email, account.Id);
+                // Liên kết Google vào account
+                var loginInfo = new UserLoginInfo(GoogleLoginProvider, payload.Subject, GoogleLoginProvider);
+                var linkResult = await _userManager.AddLoginAsync(account, loginInfo);
+
+                if (!linkResult.Succeeded)
+                {
+                    var errors = linkResult.Errors.Select(e => e.Description).ToList();
+                    _logger.LogWarning("Failed to link Google login for {Email}: {Errors}",
+                        payload.Email, string.Join(", ", errors));
+                    return ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau").ToActionResult();
+                }
             }
 
-            // Liên kết Google vào account
-            var loginInfo = new UserLoginInfo(GoogleLoginProvider, payload.Subject, GoogleLoginProvider);
-            var linkResult = await _userManager.AddLoginAsync(account, loginInfo);
+            _logger.LogInformation("Account logged in via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
 
-            if (!linkResult.Succeeded)
-            {
-                var errors = linkResult.Errors.Select(e => e.Description).ToList();
-                _logger.LogWarning("Failed to link Google login for {Email}: {Errors}",
-                    payload.Email, string.Join(", ", errors));
-                return ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau", 400, errors: errors).ToActionResult();
-            }
+            await BuildAuthResponseAsync(account);
+            return ApiResponse.Success("Đăng nhập Google thành công").ToActionResult();
         }
-
-        _logger.LogInformation("Account logged in via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
-
-        await BuildAuthResponseAsync(account);
-        return ApiResponse.Success("Đăng nhập Google thành công").ToActionResult();
+        catch (DbException ex)
+        {
+            _logger.LogWarning("Google login failed with database error: {Exception}", ex);
+            return ApiResponse.Error("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Google login failed: {Exception}", ex.Message);
+            return ApiResponse.Error("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
+        }
     }
 
     [HttpPost("refresh-token")]

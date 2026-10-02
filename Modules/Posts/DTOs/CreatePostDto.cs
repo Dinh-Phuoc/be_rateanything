@@ -4,13 +4,13 @@ using Modules.Posts.Models;
 public class CreatePostDto
 {
     [Required(ErrorMessage = "Content is required")]
-    [MaxLength(3000, ErrorMessage = "Content must be less than 3000 characters")]
+    [MaxLength(6000, ErrorMessage = "Content must be less than 3000 characters")]
     public required string Content { get; set; }
 
     [Range(1, 5, ErrorMessage = "Rating must be between 1 and 5")]
-    public required decimal Rating { get; set; }
+    public decimal? Rating { get; set; }
 
-    [MaxLength(3, ErrorMessage = "Maximum 3 images are allowed")]
+    [MaxLength(10, ErrorMessage = "Maximum 10 images are allowed")]
     public ICollection<PostImageDto> Images { get; set; } = [];
 
     [MaxLength(10, ErrorMessage = "Maximum 10 links are allowed")]

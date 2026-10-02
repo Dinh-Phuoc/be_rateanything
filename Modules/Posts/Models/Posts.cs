@@ -7,7 +7,7 @@ public class Post
     public required Guid Id { get; set; }
     public required string AuthorId { get; set; } = string.Empty;
     public required string Content { get; set; } = string.Empty;
-    public required decimal Rating { get; set; }
+    public decimal? Rating { get; set; } = null;
     public int LikeCount { get; set; }
     public int DislikeCount { get; set; }
     public int CommentCount { get; set; }

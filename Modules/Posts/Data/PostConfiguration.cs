@@ -19,10 +19,12 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
 
         builder.Property(post => post.Content)
             .IsRequired()
-            .HasMaxLength(1000);
+            .HasMaxLength(3000);
 
         builder.Property(post => post.Rating)
-            .HasPrecision(2, 1);
+            .IsRequired(false)
+            .HasPrecision(2, 1)
+            .HasDefaultValue(null);
 
         builder.Property(post => post.LikeCount)
             .HasDefaultValue(0);

@@ -33,7 +33,6 @@ public class ExceptionHandlingMiddleware
     private async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         context.Response.ContentType = "application/json";
-
         var statusCode = exception switch
         {
             DbUpdateException => 409,
@@ -54,7 +53,7 @@ public class ExceptionHandlingMiddleware
             statusCode,
             error: _env.IsDevelopment() ? exception.ToString() : null
          ).ToActionResult();
-        System.Console.WriteLine(JsonSerializer.Serialize(response));
+
         await context.Response.WriteAsync(JsonSerializer.Serialize(response));
     }
 }
