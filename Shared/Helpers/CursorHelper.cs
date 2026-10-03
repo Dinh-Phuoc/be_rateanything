@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace Shared.Helpers;
+
+public record CursorPage<T>(List<T> Items, string? NextCursor, bool HasNextPage);
 
 public static class CursorHelper
 {
@@ -31,5 +34,23 @@ public static class CursorHelper
         {
             return default;
         }
+    }
+
+    public static async Task<CursorPage<TDto>> BuildCursorPaginateAsync<TDto, TCursor>(
+            IQueryable<TDto> orderedQuery,
+            int pageSize,
+            Func<TDto, TCursor> cursorSelector,
+            CancellationToken ct = default)
+    {
+        var items = await orderedQuery.Take(pageSize + 1).ToListAsync(ct);
+
+        var hasNextPage = items.Count > pageSize;
+        if (hasNextPage) items = [.. items.Take(pageSize)];
+
+        string? nextCursor = hasNextPage && items.Count > 0
+            ? Encode(cursorSelector(items[^1]))
+            : null;
+
+        return new CursorPage<TDto>(items, nextCursor, hasNextPage);
     }
 }

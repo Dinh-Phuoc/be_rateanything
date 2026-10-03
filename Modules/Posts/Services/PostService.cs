@@ -178,12 +178,11 @@ public class PostService : IPostService
         }
     }
 
-    public async Task<BaseResponse> GetPostsAsync(
-    ClientQuery clientQuery,
-    AuthInfo authInfo)
+    public async Task<BaseResponse> GetPostsAsync(ClientQuery clientQuery, AuthInfo? authInfo)
     {
         try
         {
+            string? userId = authInfo?.CurrentUser?.Id;
             var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
             var posts = _context.Posts.AsNoTracking();
             var parsedQuery = ClientQueryParser.ParseQuery(clientQuery.Query);
@@ -267,212 +266,33 @@ public class PostService : IPostService
                         })
                         .ToList(),
 
-                    MyReaction = post.Reactions
+                    MyReaction = userId != null ? post.Reactions
                         .Where(reaction =>
-                            reaction.UserId == authInfo.CurrentUser.Id)
+                            reaction.UserId == userId)
                         .Select(reaction =>
                             (ReactionType?)reaction.Type)
-                        .FirstOrDefault(),
+                        .FirstOrDefault() : null,
 
-                    IsBookmarked = post.Bookmarks
-                        .Any(bookmark =>
-                            bookmark.UserId == authInfo.CurrentUser.Id),
+                    IsBookmarked = userId != null && post.Bookmarks
+                        .Any(bookmark => bookmark.UserId == userId),
                 });
 
-            var postsResult = await query.ToListAsync();
 
-            var hasNextPage = postsResult.Count > pageSize;
+            var cursorResult = await CursorHelper.BuildCursorPaginateAsync(query,
+                                pageSize,
+                                post => new PostCursor(post.CreatedAt, post.Id));
 
-            if (hasNextPage)
-            {
-                postsResult = postsResult
-                    .Take(pageSize)
-                    .ToList();
-            }
-
-            string? nextCursor = null;
-
-            if (hasNextPage && postsResult.Count > 0)
-            {
-                var lastPost = postsResult[^1];
-
-                nextCursor = CursorHelper.Encode(
-                    new PostCursor(
-                        lastPost.CreatedAt,
-                        lastPost.Id
-                    )
-                );
-            }
-
-            return ApiResponse.CursorPaginated(
-                postsResult,
-                nextCursor,
-                hasNextPage
-            );
+            return ApiResponse.CursorPaginated(cursorResult.Items, cursorResult.NextCursor, cursorResult.HasNextPage);
         }
         catch (DbException exception)
         {
-            _logger.LogError(
-                exception,
-                "DbException while getting posts"
-            );
-
-            return ApiResponse.Error(
-                "Có lỗi xảy ra, vui lòng thử lại sau"
-            );
+            _logger.LogError(exception, "DbException while getting posts");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception exception)
         {
-            _logger.LogError(
-                exception,
-                "Error getting posts"
-            );
-
-            return ApiResponse.Error(
-                "Có lỗi xảy ra, vui lòng thử lại sau"
-            );
-        }
-    }
-
-    public async Task<BaseResponse> GetPostsPublicAsync(ClientQuery clientQuery)
-    {
-        try
-        {
-            var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
-
-            var posts = _context.Posts
-                .AsNoTracking()
-                .AsQueryable();
-
-            // Search
-            if (!string.IsNullOrWhiteSpace(clientQuery.Search))
-            {
-                var search = clientQuery.Search.Trim();
-
-                posts = posts.Where(post =>
-                    EF.Functions.Like(
-                        post.Content,
-                        $"%{search}%"
-                    ));
-            }
-
-            // Cursor
-            if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
-            {
-                var cursor = CursorHelper.Decode<PostCursor>(
-                    clientQuery.Cursor
-                );
-
-                if (cursor is null)
-                {
-                    return ApiResponse.Error(
-                        "Cursor không hợp lệ"
-                    );
-                }
-
-                posts = posts.Where(post =>
-                    post.CreatedAt < cursor.CreatedAt
-                    ||
-                    (
-                        post.CreatedAt == cursor.CreatedAt
-                        && post.Id < cursor.Id
-                    )
-                );
-            }
-
-            var query = posts
-                .OrderByDescending(post => post.CreatedAt)
-                .ThenByDescending(post => post.Id)
-                .Take(pageSize + 1)
-                .AsSplitQuery()
-                .Select(post => new
-                {
-                    post.Id,
-                    post.Content,
-                    post.Rating,
-                    post.LikeCount,
-                    post.DislikeCount,
-                    post.CommentCount,
-                    post.CreatedAt,
-
-                    Author = new
-                    {
-                        post.Author.Id,
-                        post.Author.UserName,
-                        post.Author.AvatarUrl
-                    },
-
-                    Images = post.Images
-                        .Select(image => new
-                        {
-                            image.Url,
-                            image.PublicId,
-                            image.Width,
-                            image.Height
-                        })
-                        .ToList(),
-
-                    Links = post.Links
-                        .Select(link => new
-                        {
-                            link.Url,
-                            link.Type
-                        })
-                        .ToList(),
-                });
-
-            var postsResult = await query.ToListAsync();
-
-            var hasNextPage = postsResult.Count > pageSize;
-
-            if (hasNextPage)
-            {
-                postsResult = postsResult
-                    .Take(pageSize)
-                    .ToList();
-            }
-
-            string? nextCursor = null;
-
-            if (hasNextPage && postsResult.Count > 0)
-            {
-                var lastPost = postsResult[^1];
-
-                nextCursor = CursorHelper.Encode(
-                    new PostCursor(
-                        lastPost.CreatedAt,
-                        lastPost.Id
-                    )
-                );
-            }
-
-            return ApiResponse.CursorPaginated(
-                postsResult,
-                nextCursor,
-                hasNextPage
-            );
-        }
-        catch (DbException exception)
-        {
-            _logger.LogError(
-                exception,
-                "DbException while getting posts"
-            );
-
-            return ApiResponse.Error(
-                "Có lỗi xảy ra, vui lòng thử lại sau"
-            );
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(
-                exception,
-                "Error getting posts"
-            );
-
-            return ApiResponse.Error(
-                "Có lỗi xảy ra, vui lòng thử lại sau"
-            );
+            _logger.LogError(exception, "Error getting posts");
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
 
@@ -687,11 +507,6 @@ public class PostService : IPostService
         }
     }
 
-    public async Task<BaseResponse> GetLinksAsync(ClientQuery query, AuthInfo authInfo)
-    {
-        throw new NotImplementedException();
-    }
-
     public async Task<BaseResponse> UpdatePostAsync(Post post, AuthInfo authInfo)
     {
         throw new NotImplementedException();
@@ -700,5 +515,163 @@ public class PostService : IPostService
     public async Task<BaseResponse> DeletePostAsync(Guid id, AuthInfo authInfo)
     {
         throw new NotImplementedException();
+    }
+
+    // Comments
+    public async Task<BaseResponse> GetPostCommentsAsync(Guid postId, ClientQuery clientQuery, AuthInfo? authInfo)
+    {
+        try
+        {
+            var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
+
+            var query = _context.PostComments
+                .Where(c => c.PostId == postId && c.ParentId == null)
+                .AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
+            {
+                var cursor = CursorHelper.Decode<PostCursor>(clientQuery.Cursor);
+                if (cursor is null) return ApiResponse.Error("Cursor không hợp lệ");
+
+                query = query.Where(c => c.CreatedAt < cursor.CreatedAt
+                    || (c.CreatedAt == cursor.CreatedAt && c.Id < cursor.Id));
+            }
+
+            var projected = query
+                .OrderByDescending(c => c.CreatedAt)
+                .ThenByDescending(c => c.Id)
+                .Select(c => new CommentResponseDto
+                {
+                    Id = c.Id,
+                    Content = c.Content,
+                    CreatedAt = c.CreatedAt,
+                    Rating = c.Rating,
+                    ReplyCount = c.RepliesCount,
+                    Author = new AuthorDto
+                    {
+                        Id = c.User.Id,
+                        UserName = c.User.UserName!,
+                        AvatarUrl = c.User.AvatarUrl,
+                    },
+                });
+
+            var page = await CursorHelper.BuildCursorPaginateAsync(
+                projected, pageSize,
+                last => new PostCursor(last.CreatedAt, last.Id));
+
+            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage);
+        }
+        catch (DbException ex)
+        {
+            _logger.LogError(ex, "DbException while getting comments for post {PostId}", postId);
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+    }
+
+    public async Task<BaseResponse> CreatePostCommentAsync(Guid postId, CreatePostCommentDto dto, AuthInfo authInfo)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        try
+        {
+            var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == postId);
+            if (post is null)
+            {
+                _logger.LogError("Post not found for postId: {PostId}", postId);
+                return ApiResponse.NotFound("Không tìm thấy bài viết");
+            }
+
+            PostComment? parent = null;
+
+            if (dto.ParentCommentId is not null)
+            {
+                parent = await _context.PostComments
+                    .FirstOrDefaultAsync(c => c.Id == dto.ParentCommentId);
+
+                if (parent is null)
+                {
+                    _logger.LogError("Parent comment not found for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
+                    return ApiResponse.NotFound("Không tìm thấy đánh giá gốc");
+                }
+
+                if (parent.ParentId is not null)
+                {
+                    _logger.LogError("Parent comment is not a root comment for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
+                    return ApiResponse.Error("Chỉ có thế trả lời đánh giá gốc");
+                }
+
+                // Chặn trường hợp client gửi ParentId của comment thuộc Post KHÁC
+                if (parent.PostId != postId)
+                {
+                    _logger.LogError("Parent comment is not from the same post for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
+                    return ApiResponse.Error("Đánh giá gốc không thuộc bài viết này");
+                }
+            }
+
+            var comment = new PostComment
+            {
+                Id = Guid.NewGuid(),
+                PostId = postId,
+                UserId = authInfo.CurrentUser.Id,
+                ParentId = dto.ParentCommentId,
+                Content = dto.Content,
+                Rating = dto.Rating,
+            };
+
+            _context.PostComments.Add(comment);
+
+            if (parent is not null)
+            {
+                parent.RepliesCount++;
+            }
+
+            post.CommentCount++; // tính cả comment gốc lẫn reply — xem điểm cần xác nhận ở trên
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            var response = new CommentResponseDto
+            {
+                Id = comment.Id,
+                Content = comment.Content,
+                CreatedAt = comment.CreatedAt,
+                Rating = comment.Rating,
+                ReplyCount = comment.RepliesCount,
+                Author = new AuthorDto
+                {
+                    Id = authInfo.CurrentUser.Id,
+                    UserName = authInfo.CurrentUser.UserName!,
+                    AvatarUrl = authInfo.CurrentUser.AvatarUrl,
+                }
+            };
+
+            return ApiResponse.Success(response, parent is null ? "Bình luận thành công" : "Trả lời bình luận thành công");
+        }
+        catch (DbException ex)
+        {
+            await transaction.RollbackAsync();
+            _logger.LogError(ex, "DbException while creating comment for post {PostId}", postId);
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            _logger.LogError(ex, "Error while creating comment for post {PostId}", postId);
+            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+    }
+
+    public async Task<BaseResponse> DeletePostCommentAsync(Guid commentId, AuthInfo authInfo)
+    {
+        var comment = await _context.PostComments
+            .FirstOrDefaultAsync(c => c.Id == commentId);
+
+        if (comment is null) return ApiResponse.NotFound("Không tìm thấy bình luận");
+        if (comment.UserId != authInfo.CurrentUser.Id) return ApiResponse.Forbidden();
+
+        comment.DeletedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+        return ApiResponse.Success("Xoá bình luận thành công");
     }
 }

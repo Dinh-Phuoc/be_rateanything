@@ -23,6 +23,7 @@ public class PostController : ControllerBase
         _logger = logger;
     }
 
+    // Posts
     [Authorize]
     [HttpPost("create")]
     public async Task<IActionResult> CreatePost([FromBody] CreatePostDto dto)
@@ -41,16 +42,9 @@ public class PostController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetPosts([FromQuery] ClientQuery clientQuery)
     {
-        if (AuthInfo is not null)
-        {
-            var response = await _postService.GetPostsAsync(clientQuery, AuthInfo);
-            return response.ToActionResult();
-        }
-        else
-        {
-            var response = await _postService.GetPostsPublicAsync(clientQuery);
-            return response.ToActionResult();
-        }
+        var response = await _postService.GetPostsAsync(clientQuery, AuthInfo);
+        return response.ToActionResult();
+
     }
 
     [Authorize]
@@ -79,11 +73,28 @@ public class PostController : ControllerBase
         return response.ToActionResult();
     }
 
+    // Comments
     [Authorize]
-    [HttpGet("links")]
-    public async Task<IActionResult> GetLinks([FromQuery] ClientQuery clientQuery)
+    [HttpGet("comments/{postId}")]
+    public async Task<IActionResult> GetPostComments([FromRoute] Guid postId, [FromQuery] ClientQuery clientQuery)
     {
-        var response = await _postService.GetLinksAsync(clientQuery, AuthInfo!);
+        var response = await _postService.GetPostCommentsAsync(postId, clientQuery, AuthInfo!);
+        return response.ToActionResult();
+    }
+
+    [Authorize]
+    [HttpPost("comments/{postId}")]
+    public async Task<IActionResult> CreatePostComment([FromRoute] Guid postId, [FromBody] CreatePostCommentDto dto)
+    {
+        var response = await _postService.CreatePostCommentAsync(postId, dto, AuthInfo!);
+        return response.ToActionResult();
+    }
+
+    [Authorize]
+    [HttpDelete("comments/{postId}/{commentId}")]
+    public async Task<IActionResult> DeletePostComment([FromRoute] Guid postId, [FromRoute] Guid commentId)
+    {
+        var response = await _postService.DeletePostCommentAsync(commentId, AuthInfo!);
         return response.ToActionResult();
     }
 }

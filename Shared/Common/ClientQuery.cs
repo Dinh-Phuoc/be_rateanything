@@ -13,10 +13,6 @@ public class ClientQuery
     public string? Cursor { get; set; }
 }
 
-
-
-
-
 public static class ClientQueryParser
 {
     public static Dictionary<string, string?> ParseQuery(string? query)

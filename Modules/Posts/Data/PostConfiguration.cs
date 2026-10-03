@@ -71,12 +71,6 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
             .HasForeignKey(link => link.PostId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Post -> PostComment
-        builder.HasMany(post => post.Comments)
-            .WithOne()
-            .HasForeignKey(comment => comment.PostId)
-            .OnDelete(DeleteBehavior.Cascade);
-
         // Indexes
         builder.HasIndex(post => new
         {

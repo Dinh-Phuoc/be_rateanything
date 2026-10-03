@@ -28,11 +28,11 @@ public class PostCommentConfiguration
             .HasForeignKey(comment => comment.UserId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Parent -> Replies
-        builder.HasOne(comment => comment.Parent)
-            .WithMany()
-            .HasForeignKey(comment => comment.ParentId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(c => c.Post)
+            .WithMany(p => p.Comments)
+            .HasForeignKey(c => c.PostId)
+            .OnDelete(DeleteBehavior.Restrict);
+
 
         builder.HasQueryFilter(comment => comment.DeletedAt == null);
 

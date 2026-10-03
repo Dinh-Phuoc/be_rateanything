@@ -367,14 +367,20 @@ namespace be_rateanything.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<Guid?>("ParentId")
-                        .HasColumnType("char(36)");
+                    b.Property<int>("LikesCount")
+                        .HasColumnType("int");
 
-                    b.Property<Guid?>("PostCommentId")
+                    b.Property<Guid?>("ParentId")
                         .HasColumnType("char(36)");
 
                     b.Property<Guid>("PostId")
                         .HasColumnType("char(36)");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RepliesCount")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
@@ -386,8 +392,6 @@ namespace be_rateanything.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ParentId");
-
-                    b.HasIndex("PostCommentId");
 
                     b.HasIndex("UserId");
 
@@ -665,17 +669,12 @@ namespace be_rateanything.Migrations
                 {
                     b.HasOne("Modules.Posts.Models.PostComment", "Parent")
                         .WithMany()
-                        .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .HasForeignKey("ParentId");
 
-                    b.HasOne("Modules.Posts.Models.PostComment", null)
-                        .WithMany("Replies")
-                        .HasForeignKey("PostCommentId");
-
-                    b.HasOne("Modules.Posts.Models.Post", null)
+                    b.HasOne("Modules.Posts.Models.Post", "Post")
                         .WithMany("Comments")
                         .HasForeignKey("PostId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Modules.AppUsers.Models.AppUser", "User")
@@ -685,6 +684,8 @@ namespace be_rateanything.Migrations
                         .IsRequired();
 
                     b.Navigation("Parent");
+
+                    b.Navigation("Post");
 
                     b.Navigation("User");
                 });
@@ -735,11 +736,6 @@ namespace be_rateanything.Migrations
                     b.Navigation("Links");
 
                     b.Navigation("Reactions");
-                });
-
-            modelBuilder.Entity("Modules.Posts.Models.PostComment", b =>
-                {
-                    b.Navigation("Replies");
                 });
 #pragma warning restore 612, 618
         }
