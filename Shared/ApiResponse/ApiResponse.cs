@@ -2,7 +2,7 @@ namespace Shared.Responses;
 
 public static class ApiResponse
 {
-    public static ReadResponse<T> Success<T>(T data, string message = "Thành công", int statusCode = 200) =>
+    public static BaseResponse<T> Success<T>(T data, string message = "Thành công", int statusCode = 200) =>
         new()
         {
             StatusCode = statusCode,
@@ -20,21 +20,6 @@ public static class ApiResponse
         };
 
     public static BaseResponse Empty(string message = "Không có hành động nào xảy ra") => Success(message);
-
-    public static BaseResponse Error(
-        string message, int statusCode = 400, string? error = null, List<string>? errors = null) =>
-        new()
-        {
-            StatusCode = statusCode,
-            Message = message,
-            Success = false,
-            Error = error,
-            Errors = errors
-        };
-
-    public static BaseResponse TooManyRequests(
-        string message = "Bạn thao tác quá nhanh. Vui lòng thử lại sau.") =>
-        Error(message, 429);
 
     public static PagePaginatedResponse<T> PagePaginated<T>(
         List<T> data, int currentPage, int pageSize, int totalItems, string message = "Thành công")
@@ -80,27 +65,49 @@ public static class ApiResponse
         };
     }
 
-    public static BaseResponse NotFound(string message = "Không tìm thấy dữ liệu") =>
-        new()
+    // Error Response
+    public static TResponse Error<TResponse>(
+    string message,
+    int statusCode = 400,
+    string? error = null,
+    List<string>? errors = null)
+    where TResponse : BaseResponse, new()
+    {
+        return new TResponse
         {
-            StatusCode = 404,
+            StatusCode = statusCode,
             Message = message,
-            Success = false
+            Success = false,
+            Error = error,
+            Errors = errors
         };
+    }
 
-    public static BaseResponse Unauthorized(string message = "Bạn không có quyền truy cập") =>
-        new()
-        {
-            StatusCode = 401,
-            Message = message,
-            Success = false
-        };
+    public static TResponse TooManyRequests<TResponse>(
+        string message = "Bạn thao tác quá nhanh. Vui lòng thử lại sau.")
+    where TResponse : BaseResponse, new()
+    {
+        return Error<TResponse>(message, 429);
+    }
 
-    public static BaseResponse Forbidden(string message = "Bạn không có quyền truy cập") =>
-        new()
-        {
-            StatusCode = 403,
-            Message = message,
-            Success = false
-        };
+    public static TResponse NotFound<TResponse>(
+        string message = "Không tìm thấy dữ liệu")
+    where TResponse : BaseResponse, new()
+    {
+        return Error<TResponse>(message, 404);
+    }
+
+    public static TResponse Unauthorized<TResponse>(
+        string message = "Bạn không có quyền truy cập")
+    where TResponse : BaseResponse, new()
+    {
+        return Error<TResponse>(message, 401);
+    }
+
+    public static TResponse Forbidden<TResponse>(
+        string message = "Bạn không có quyền truy cập")
+    where TResponse : BaseResponse, new()
+    {
+        return Error<TResponse>(message, 403);
+    }
 }

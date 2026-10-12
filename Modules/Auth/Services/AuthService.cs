@@ -23,7 +23,7 @@ public class AuthService : IAuthService
             var existingByEmail = await _userManager.FindByEmailAsync(dto.Email);
             if (existingByEmail is not null)
             {
-                return ApiResponse.Error("Email đã tồn tại");
+                return ApiResponse.Error<BaseResponse>("Email đã tồn tại");
             }
 
             var account = new AppUser
@@ -37,7 +37,7 @@ public class AuthService : IAuthService
             {
                 var errors = result.Errors.Select(e => e.Description).ToList();
                 _logger.LogWarning("Register failed for {UserName}: {Errors}", dto.UserName, string.Join(", ", errors));
-                return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng kiểm tra lại thông tin");
+                return ApiResponse.Error<BaseResponse>("Đăng ký tài khoản thất bại, vui lòng kiểm tra lại thông tin");
             }
 
             _logger.LogInformation("New account registered: {UserName} (Id: {AccountId})", account.UserName, account.Id);
@@ -46,12 +46,12 @@ public class AuthService : IAuthService
         catch (DbException ex)
         {
             _logger.LogError("Register failed with database error: {Exception}", ex);
-            return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
         }
         catch (Exception ex)
         {
             _logger.LogError("Register failed: {Exception}", ex.Message);
-            return ApiResponse.Error("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Đăng ký tài khoản thất bại, vui lòng thử lại sau");
         }
     }
 }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Shared.Audit;
 using Shared.Data;
 using Shared.Constants;
+using Shared.Provider;
 
 public static class InfrastructureServiceExtensions
 {
@@ -30,6 +31,9 @@ public static class InfrastructureServiceExtensions
             options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
             options.AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>());
         });
+
+        // Register CurrentUserProvider for authenticated user access
+        services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 
         services.AddAntiforgery(options =>
         {

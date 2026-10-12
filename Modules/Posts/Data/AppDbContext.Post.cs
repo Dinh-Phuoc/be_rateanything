@@ -11,4 +11,5 @@ public partial class AppDbContext
     public DbSet<PostLink> PostLinks { get; set; } = null!;
     public DbSet<PostImage> PostImages { get; set; } = null!;
     public DbSet<Bookmark> Bookmarks { get; set; } = null!;
+    public DbSet<PostView> PostViews { get; set; } = null!;
 }

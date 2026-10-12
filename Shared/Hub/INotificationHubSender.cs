@@ -1,0 +1,8 @@
+using Modules.Notifications.Models;
+
+namespace Shared.Hub;
+
+public interface INotificationHubSender
+{
+    Task SendNotificationAsync(string userId, Notification notification);
+}

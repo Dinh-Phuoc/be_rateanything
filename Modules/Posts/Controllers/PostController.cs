@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -95,6 +96,14 @@ public class PostController : ControllerBase
     public async Task<IActionResult> DeletePostComment([FromRoute] Guid postId, [FromRoute] Guid commentId)
     {
         var response = await _postService.DeletePostCommentAsync(commentId, AuthInfo!);
+        return response.ToActionResult();
+    }
+
+    [Authorize]
+    [HttpPost("view/{postId}")]
+    public async Task<IActionResult> MarkPostViewed([FromRoute] Guid postId)
+    {
+        var response = await _postService.MarkPostViewedAsync(postId, AuthInfo!);
         return response.ToActionResult();
     }
 }

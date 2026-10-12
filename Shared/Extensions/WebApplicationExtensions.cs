@@ -1,5 +1,6 @@
 namespace Shared.Extensions;
 
+using Modules.Notifications.Hubs;
 using Serilog;
 using Shared.Middleware;
 
@@ -21,6 +22,9 @@ public static class WebApplicationExtensions
         app.UseAuthorization();
         app.UseRateLimiter();
         app.MapControllers();
+        
+        // Map SignalR Hubs
+        app.MapHub<NotificationHub>("/hubs/notifications");
 
         return app;
     }

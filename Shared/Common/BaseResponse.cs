@@ -9,7 +9,7 @@ public class BaseResponse
     public List<string>? Errors { get; set; }
 }
 
-public class ReadResponse<T> : BaseResponse
+public class BaseResponse<T> : BaseResponse
 {
     public T? Data { get; set; }
 }
@@ -24,20 +24,20 @@ public class PagePaginationMeta
     public bool HasPrev { get; set; }
 }
 
+public class PagePaginatedResponse<T> : BaseResponse
+{
+    public List<T>? Data { get; set; } = [];
+    public PagePaginationMeta? PagePagination { get; set; } = new();
+}
+
 public class CursorPaginationMeta
 {
     public string? NextCursor { get; set; }
     public bool HasNext { get; set; }
 }
 
-public class PagePaginatedResponse<T> : BaseResponse
-{
-    public List<T> Data { get; set; } = new();
-    public PagePaginationMeta PagePagination { get; set; } = new();
-}
-
 public class CursorPaginatedResponse<T> : BaseResponse
 {
-    public List<T> Data { get; set; } = new();
+    public List<T> Data { get; set; } = [];
     public CursorPaginationMeta CursorPagination { get; set; } = new();
 }

@@ -33,13 +33,13 @@ public class AntiforgeryFilter : IAsyncActionFilter
         catch (AntiforgeryValidationException ave)
         {
             _logger.LogError(ave, "CSRF token không hợp lệ hoặc bị thiếu");
-            context.Result = ApiResponse.Error($"CSRF token không hợp lệ hoặc bị thiếu: {ave.Message}", 419).ToActionResult();
+            context.Result = ApiResponse.Error<BaseResponse>($"CSRF token không hợp lệ hoặc bị thiếu: {ave.Message}", 419).ToActionResult();
             return;
         }
         catch (Exception e)
         {
             _logger.LogError(e, "Lỗi khi validate CSRF token");
-            context.Result = ApiResponse.Error("Phát sinh lỗi, vui lòng thử lại sau", 500).ToActionResult();
+            context.Result = ApiResponse.Error<BaseResponse>("Phát sinh lỗi, vui lòng thử lại sau", 500).ToActionResult();
             return;
         }
 

@@ -1,0 +1,16 @@
+---
+description: ASP.NET Core and C# backend conventions
+globs: "**/*.cs"
+alwaysApply: false
+---
+
+- Follow the existing ASP.NET Core controller, service, DTO, and DI patterns.
+- Keep business logic out of controllers when existing services handle it.
+- Use async APIs and propagate CancellationToken where appropriate.
+- Validate input at the application boundary.
+- Preserve authentication, authorization, and ownership checks.
+- Avoid unnecessary database queries and materialization.
+- Use projections when only a subset of entity fields is required.
+- Do not expose internal exceptions, secrets, or implementation details.
+- Do not change database schema without explaining migration impact.
+- Respect existing response types and error-handling conventions.

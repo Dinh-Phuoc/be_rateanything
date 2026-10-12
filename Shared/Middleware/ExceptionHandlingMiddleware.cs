@@ -48,7 +48,7 @@ public class ExceptionHandlingMiddleware
         };
 
         context.Response.StatusCode = statusCode;
-        var response = ApiResponse.Error(
+        var response = ApiResponse.Error<BaseResponse>(
             message,
             statusCode,
             error: _env.IsDevelopment() ? exception.ToString() : null

@@ -10,6 +10,8 @@ using Modules.Posts.DTOs;
 using Shared.Helpers;
 using Shared.Helpers.CursorType;
 using System.Text.Json;
+using Modules.Notifications.Models;
+using Shared.BackgroundJobs;
 
 namespace Modules.Posts.Services;
 
@@ -17,16 +19,19 @@ public class PostService : IPostService
 {
     private readonly AppDbContext _context;
     private readonly ILogger<PostService> _logger;
+    private readonly INotificationQueue? _notificationQueue;
 
     public PostService(
         AppDbContext context,
-        ILogger<PostService> logger)
+        ILogger<PostService> logger,
+        INotificationQueue? notificationQueue = null)
     {
         _context = context;
         _logger = logger;
+        _notificationQueue = notificationQueue;
     }
 
-    public async Task<BaseResponse> CreatePostAsync(CreatePostDto dto, AuthInfo authInfo)
+    public async Task<BaseResponse<Guid>> CreatePostAsync(CreatePostDto dto, AuthInfo authInfo)
     {
         try
         {
@@ -40,44 +45,50 @@ public class PostService : IPostService
                 Rating = dto.Rating
             };
 
-            foreach (var link in dto.Links)
+            if (dto.Links is not null && dto.Links.Count > 0)
             {
-                post.Links.Add(new PostLink
+                foreach (var link in dto.Links)
                 {
-                    Id = Guid.NewGuid(),
-                    PostId = postId,
-                    Url = link.Url,
-                    Type = link.Type,
-                });
+                    post.Links.Add(new PostLink
+                    {
+                        Id = Guid.NewGuid(),
+                        PostId = postId,
+                        Url = link.Url,
+                        Type = link.Type,
+                    });
+                }
             }
 
-            foreach (var image in dto.Images)
+            if (dto.Images is not null && dto.Images.Count > 0)
             {
-                post.Images.Add(new PostImage
+                foreach (var image in dto.Images)
                 {
-                    Id = Guid.NewGuid(),
-                    PostId = postId,
-                    Url = image.Url,
-                    PublicId = image.PublicId,
-                    Width = image.Width,
-                    Height = image.Height
-                });
+                    post.Images.Add(new PostImage
+                    {
+                        Id = Guid.NewGuid(),
+                        PostId = postId,
+                        Url = image.Url,
+                        PublicId = image.PublicId,
+                        Width = image.Width,
+                        Height = image.Height
+                    });
+                }
             }
 
             _context.Posts.Add(post);
             await _context.SaveChangesAsync();
 
-            return ApiResponse.Success("Đăng bài viết thành công");
+            return ApiResponse.Success(post.Id, "Đăng bài viết thành công");
         }
         catch (DbException dbException)
         {
             _logger.LogError(dbException, "Error creating post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau", dbException.ErrorCode);
+            return ApiResponse.Error<BaseResponse<Guid>>("Có lỗi xảy ra, vui lòng thử lại sau", dbException.ErrorCode);
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error creating post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau", 400);
+            return ApiResponse.Error<BaseResponse<Guid>>("Có lỗi xảy ra, vui lòng thử lại sau", 400);
         }
     }
 
@@ -143,7 +154,7 @@ public class PostService : IPostService
 
             if (post is null)
             {
-                return ApiResponse.NotFound(
+                return ApiResponse.NotFound<BaseResponse>(
                     "Không tìm thấy bài viết"
                 );
             }
@@ -158,7 +169,7 @@ public class PostService : IPostService
                 id
             );
 
-            return ApiResponse.Error(
+            return ApiResponse.Error<BaseResponse>(
                 "Có lỗi xảy ra, vui lòng thử lại sau",
                 exception.ErrorCode
             );
@@ -171,7 +182,7 @@ public class PostService : IPostService
                 id
             );
 
-            return ApiResponse.Error(
+            return ApiResponse.Error<BaseResponse>(
                 "Có lỗi xảy ra, vui lòng thử lại sau",
                 400
             );
@@ -204,33 +215,42 @@ public class PostService : IPostService
                     ));
             }
 
-            // Cursor
+            // Get viewed post IDs for authenticated user
+            HashSet<Guid>? viewedPostIds = null;
+            if (userId != null)
+            {
+                viewedPostIds = (await _context.PostViews
+                    .Where(v => v.UserId == userId)
+                    .Select(v => v.PostId)
+                    .ToListAsync())
+                    .ToHashSet();
+            }
+
+            // Cursor với view status (PostFeedCursor)
             if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
             {
-                var cursor = CursorHelper.Decode<PostCursor>(
-                    clientQuery.Cursor
-                );
+                var cursor = CursorHelper.Decode<PostFeedCursor>(clientQuery.Cursor);
 
                 if (cursor is null)
                 {
-                    return ApiResponse.Error("Cursor không hợp lệ");
+                    return ApiResponse.Error<BaseResponse>("Cursor không hợp lệ");
                 }
 
+                // Lọc posts theo cursor với thứ tự: IsViewed ASC, CreatedAt DESC, Id DESC
                 posts = posts.Where(post =>
-                    post.CreatedAt < cursor.CreatedAt
-                    ||
-                    (
-                        post.CreatedAt == cursor.CreatedAt
-                        && post.Id < cursor.Id
-                    )
+                    // Tính IsViewed cho mỗi post
+                    viewedPostIds != null && viewedPostIds.Contains(post.Id)
+                        ? post.CreatedAt < cursor.CreatedAt ||
+                          (post.CreatedAt == cursor.CreatedAt && post.Id < cursor.Id) ||
+                          (post.CreatedAt == cursor.CreatedAt && post.Id == cursor.Id && true)
+                        : post.CreatedAt < cursor.CreatedAt ||
+                          (post.CreatedAt == cursor.CreatedAt && post.Id < cursor.Id) ||
+                          (post.CreatedAt == cursor.CreatedAt && post.Id == cursor.Id && cursor.IsViewed)
                 );
             }
 
+            // Thêm IsViewed column và sắp xếp: unviewed trước (IsViewed=false=0, viewed=true=1)
             var query = posts
-                .OrderByDescending(post => post.CreatedAt)
-                .ThenByDescending(post => post.Id)
-                .Take(pageSize + 1)
-                .AsSplitQuery()
                 .Select(post => new
                 {
                     post.Id,
@@ -275,24 +295,66 @@ public class PostService : IPostService
 
                     IsBookmarked = userId != null && post.Bookmarks
                         .Any(bookmark => bookmark.UserId == userId),
+
+                    // Thêm flag để sort
+                    IsViewed = viewedPostIds != null && viewedPostIds.Contains(post.Id)
                 });
 
+            // Sort: unviewed (false=0) trước, viewed (true=1) sau
+            var sortedQuery = query
+                .OrderBy(post => post.IsViewed) // false=0, true=1 → unviewed trước
+                .ThenByDescending(post => post.CreatedAt)
+                .ThenByDescending(post => post.Id);
 
-            var cursorResult = await CursorHelper.BuildCursorPaginateAsync(query,
-                                pageSize,
-                                post => new PostCursor(post.CreatedAt, post.Id));
+            var resultList = await sortedQuery.Take(pageSize + 1).ToListAsync();
 
-            return ApiResponse.CursorPaginated(cursorResult.Items, cursorResult.NextCursor, cursorResult.HasNextPage);
+            var hasNextPage = resultList.Count > pageSize;
+
+            if (hasNextPage)
+            {
+                resultList = resultList.Take(pageSize).ToList();
+            }
+
+            string? nextCursor = null;
+
+            if (hasNextPage && resultList.Count > 0)
+            {
+                var lastPost = resultList[^1];
+                nextCursor = CursorHelper.Encode(new PostFeedCursor(
+                    lastPost.IsViewed,
+                    lastPost.CreatedAt,
+                    lastPost.Id
+                ));
+            }
+
+            // Remove IsViewed từ response
+            var responseItems = resultList.Select(post => new
+            {
+                post.Id,
+                post.Content,
+                post.Rating,
+                post.LikeCount,
+                post.DislikeCount,
+                post.CommentCount,
+                post.CreatedAt,
+                post.Author,
+                post.Images,
+                post.Links,
+                post.MyReaction,
+                post.IsBookmarked,
+            }).ToList();
+
+            return ApiResponse.CursorPaginated(responseItems, nextCursor, hasNextPage);
         }
         catch (DbException exception)
         {
             _logger.LogError(exception, "DbException while getting posts");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error getting posts");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
 
@@ -304,7 +366,7 @@ public class PostService : IPostService
             string userId = authInfo.CurrentUser.Id;
             ReactionType type = dto.ReactionType;
             var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == postId);
-            if (post is null) return ApiResponse.NotFound("Không tìm thấy bài viết");
+            if (post is null) return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bài viết");
 
             var existing = await _context.PostReactions
                 .FirstOrDefaultAsync(r => r.PostId == postId && r.UserId == userId);
@@ -338,17 +400,27 @@ public class PostService : IPostService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            // Enqueue notification job for post author (only when reaction is added, not removed)
+            if (existing is null && _notificationQueue != null)
+            {
+                var notificationType = type == ReactionType.Like
+                    ? NotificationType.LikePost
+                    : NotificationType.DislikePost;
+                _ = _notificationQueue.EnqueueAsync(
+                    new CreateNotificationJob(userId, postId, null, notificationType));
+            }
+
             return ApiResponse.Success();
         }
         catch (DbException exception)
         {
             _logger.LogError(exception, "DbException while reacting to post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error reacting to post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
             throw;
         }
     }
@@ -359,7 +431,7 @@ public class PostService : IPostService
         {
             string userId = authInfo.CurrentUser.Id;
             var post = await _context.Posts.FirstOrDefaultAsync(p => p.Id == postId);
-            if (post is null) return ApiResponse.NotFound("Không tìm thấy bài viết");
+            if (post is null) return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bài viết");
 
             var existing = await _context.Bookmarks.FirstOrDefaultAsync(b => b.PostId == postId && b.UserId == userId);
 
@@ -386,12 +458,12 @@ public class PostService : IPostService
         catch (DbException exception)
         {
             _logger.LogError(exception, "DbException while bookmarking post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error bookmarking post");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
             throw;
         }
     }
@@ -424,7 +496,7 @@ public class PostService : IPostService
                 var cursor = CursorHelper.Decode<BookmarkCursor>(clientQuery.Cursor);
                 if (cursor is null)
                 {
-                    return ApiResponse.Error("Cursor không hợp lệ");
+                    return ApiResponse.Error<BaseResponse>("Cursor không hợp lệ");
                 }
             }
 
@@ -498,12 +570,12 @@ public class PostService : IPostService
         catch (DbException exception)
         {
             _logger.LogError(exception, "DbException while getting bookmarks");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Error getting bookmarks");
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
 
@@ -531,7 +603,7 @@ public class PostService : IPostService
             if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
             {
                 var cursor = CursorHelper.Decode<PostCursor>(clientQuery.Cursor);
-                if (cursor is null) return ApiResponse.Error("Cursor không hợp lệ");
+                if (cursor is null) return ApiResponse.Error<BaseResponse>("Cursor không hợp lệ");
 
                 query = query.Where(c => c.CreatedAt < cursor.CreatedAt
                     || (c.CreatedAt == cursor.CreatedAt && c.Id < cursor.Id));
@@ -564,7 +636,7 @@ public class PostService : IPostService
         catch (DbException ex)
         {
             _logger.LogError(ex, "DbException while getting comments for post {PostId}", postId);
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
 
@@ -578,7 +650,7 @@ public class PostService : IPostService
             if (post is null)
             {
                 _logger.LogError("Post not found for postId: {PostId}", postId);
-                return ApiResponse.NotFound("Không tìm thấy bài viết");
+                return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bài viết");
             }
 
             PostComment? parent = null;
@@ -591,20 +663,20 @@ public class PostService : IPostService
                 if (parent is null)
                 {
                     _logger.LogError("Parent comment not found for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
-                    return ApiResponse.NotFound("Không tìm thấy đánh giá gốc");
+                    return ApiResponse.NotFound<BaseResponse>("Không tìm thấy đánh giá gốc");
                 }
 
                 if (parent.ParentId is not null)
                 {
                     _logger.LogError("Parent comment is not a root comment for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
-                    return ApiResponse.Error("Chỉ có thế trả lời đánh giá gốc");
+                    return ApiResponse.Error<BaseResponse>("Chỉ có thế trả lời đánh giá gốc");
                 }
 
                 // Chặn trường hợp client gửi ParentId của comment thuộc Post KHÁC
                 if (parent.PostId != postId)
                 {
                     _logger.LogError("Parent comment is not from the same post for parentCommentId: {ParentCommentId}", dto.ParentCommentId);
-                    return ApiResponse.Error("Đánh giá gốc không thuộc bài viết này");
+                    return ApiResponse.Error<BaseResponse>("Đánh giá gốc không thuộc bài viết này");
                 }
             }
 
@@ -630,6 +702,13 @@ public class PostService : IPostService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            // Enqueue notification job for post author
+            if (_notificationQueue != null)
+            {
+                _ = _notificationQueue.EnqueueAsync(
+                    new CreateNotificationJob(authInfo.CurrentUser.Id, postId, comment.Id, NotificationType.CommentOnPost));
+            }
+
             var response = new CommentResponseDto
             {
                 Id = comment.Id,
@@ -651,13 +730,13 @@ public class PostService : IPostService
         {
             await transaction.RollbackAsync();
             _logger.LogError(ex, "DbException while creating comment for post {PostId}", postId);
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
             _logger.LogError(ex, "Error while creating comment for post {PostId}", postId);
-            return ApiResponse.Error("Có lỗi xảy ra, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
 
@@ -666,12 +745,70 @@ public class PostService : IPostService
         var comment = await _context.PostComments
             .FirstOrDefaultAsync(c => c.Id == commentId);
 
-        if (comment is null) return ApiResponse.NotFound("Không tìm thấy bình luận");
-        if (comment.UserId != authInfo.CurrentUser.Id) return ApiResponse.Forbidden();
+        if (comment is null) return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bình luận");
+        if (comment.UserId != authInfo.CurrentUser.Id) return ApiResponse.Forbidden<BaseResponse>();
 
         comment.DeletedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
         return ApiResponse.Success("Xoá bình luận thành công");
+    }
+
+    public async Task<BaseResponse> MarkPostViewedAsync(Guid postId, AuthInfo authInfo)
+    {
+        try
+        {
+            string userId = authInfo.CurrentUser.Id;
+
+            // Check post exists and not deleted
+            var postExists = await _context.Posts
+                .AnyAsync(p => p.Id == postId && p.DeletedAt == null);
+
+            if (!postExists)
+            {
+                return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bài viết");
+            }
+
+            // Check if already viewed (idempotent)
+            var existingView = await _context.PostViews
+                .FirstOrDefaultAsync(v => v.PostId == postId && v.UserId == userId);
+
+            if (existingView != null)
+            {
+                // Already viewed - return success without creating duplicate
+                return ApiResponse.Success();
+            }
+
+            // Create view record
+            var postView = new PostView
+            {
+                Id = Guid.NewGuid(),
+                PostId = postId,
+                UserId = userId,
+                ViewedAt = DateTime.UtcNow
+            };
+
+            _context.PostViews.Add(postView);
+            await _context.SaveChangesAsync();
+
+            return ApiResponse.Success();
+        }
+        catch (DbException exception)
+        {
+            // Handle duplicate key exception (race condition) - return success
+            if (exception.InnerException?.Message.Contains("Duplicate") == true ||
+                exception.InnerException?.Message.Contains("UNIQUE") == true)
+            {
+                return ApiResponse.Success();
+            }
+
+            _logger.LogError(exception, "DbException while marking post as viewed");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Error while marking post as viewed");
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
     }
 }

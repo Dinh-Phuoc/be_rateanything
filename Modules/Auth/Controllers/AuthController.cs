@@ -82,7 +82,7 @@ public class AuthController : ControllerBase
             if (account is null)
             {
                 _logger.LogWarning("Failed login attempt for unknown identifier {Email}", dto.Email);
-                return ApiResponse.Error("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
+                return ApiResponse.Error<BaseResponse>("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
             }
 
             var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, lockoutOnFailure: true);
@@ -90,13 +90,13 @@ public class AuthController : ControllerBase
             if (result.IsLockedOut)
             {
                 _logger.LogWarning("AppUser locked out: {UserName} (Id: {AccountId})", account.UserName, account.Id);
-                return ApiResponse.Error("Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau", 423).ToActionResult();
+                return ApiResponse.Error<BaseResponse>("Tài khoản tạm khóa do đăng nhập sai quá nhiều lần, vui lòng thử lại sau", 423).ToActionResult();
             }
 
             if (!result.Succeeded)
             {
                 _logger.LogWarning("Failed login attempt for {Email}", dto.Email);
-                return ApiResponse.Error("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
+                return ApiResponse.Error<BaseResponse>("Email hoặc mật khẩu không chính xác, vui lòng kiểm tra lại").ToActionResult();
             }
 
             _logger.LogInformation("AppUser logged in: {UserName} (Id: {AccountId})", account.UserName, account.Id);
@@ -107,12 +107,12 @@ public class AuthController : ControllerBase
         catch (DbException ex)
         {
             _logger.LogWarning("Failed login attempt with database error: {Exception}", ex);
-            return ApiResponse.Error("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
+            return ApiResponse.Error<BaseResponse>("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
         }
         catch (Exception ex)
         {
             _logger.LogError("Failed login attempt: {Exception}", ex.Message);
-            return ApiResponse.Error("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
+            return ApiResponse.Error<BaseResponse>("Đăng nhập thất bại, vui lòng thử lại sau").ToActionResult();
             throw;
         }
     }
@@ -126,13 +126,13 @@ public class AuthController : ControllerBase
 
             if (payload is null)
             {
-                return ApiResponse.Unauthorized("Google ID token không hợp lệ").ToActionResult();
+                return ApiResponse.Unauthorized<BaseResponse>("Google ID token không hợp lệ").ToActionResult();
             }
 
             if (!payload.EmailVerified)
             {
                 _logger.LogWarning("Google login rejected: email not verified for {Email}", payload.Email);
-                return ApiResponse.Unauthorized("Email Google chưa được xác thực").ToActionResult();
+                return ApiResponse.Unauthorized<BaseResponse>("Email Google chưa được xác thực").ToActionResult();
             }
 
             // Kiểm tra đã từng đăng nhập Google trước đó chưa
@@ -161,7 +161,7 @@ public class AuthController : ControllerBase
                         _logger.LogWarning("Google account creation failed for {Email}: {Errors}",
                             payload.Email, string.Join(", ", errors));
 
-                        return ApiResponse.Error("Không thể tạo tài khoản, vui lòng thử lại sau").ToActionResult();
+                        return ApiResponse.Error<BaseResponse>("Không thể tạo tài khoản, vui lòng thử lại sau").ToActionResult();
                     }
 
                     _logger.LogInformation("New account created via Google: {Email} (Id: {AccountId})", account.Email, account.Id);
@@ -180,7 +180,7 @@ public class AuthController : ControllerBase
                     var errors = linkResult.Errors.Select(e => e.Description).ToList();
                     _logger.LogWarning("Failed to link Google login for {Email}: {Errors}",
                         payload.Email, string.Join(", ", errors));
-                    return ApiResponse.Error("Không thể liên kết tài khoản Google, vui lòng thử lại sau").ToActionResult();
+                    return ApiResponse.Error<BaseResponse>("Không thể liên kết tài khoản Google, vui lòng thử lại sau").ToActionResult();
                 }
             }
 
@@ -192,12 +192,12 @@ public class AuthController : ControllerBase
         catch (DbException ex)
         {
             _logger.LogWarning("Google login failed with database error: {Exception}", ex);
-            return ApiResponse.Error("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
+            return ApiResponse.Error<BaseResponse>("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
         }
         catch (Exception ex)
         {
             _logger.LogError("Google login failed: {Exception}", ex.Message);
-            return ApiResponse.Error("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
+            return ApiResponse.Error<BaseResponse>("Đăng nhập Google thất bại, vui lòng thử lại sau").ToActionResult();
         }
     }
 
@@ -207,14 +207,14 @@ public class AuthController : ControllerBase
         var token = Request.Cookies[RefreshTokenCookieName];
         if (string.IsNullOrEmpty(token))
         {
-            return ApiResponse.Unauthorized("Không tìm thấy refresh token").ToActionResult();
+            return ApiResponse.Unauthorized<BaseResponse>("Không tìm thấy refresh token").ToActionResult();
         }
 
         var existingToken = await _refreshTokenService.GetActiveTokenAsync(token);
         if (existingToken is null)
         {
             _logger.LogWarning("Invalid refresh token: {Token}", token);
-            return ApiResponse.Unauthorized("Refresh token không hợp lệ hoặc đã hết hạn").ToActionResult();
+            return ApiResponse.Unauthorized<BaseResponse>("Refresh token không hợp lệ hoặc đã hết hạn").ToActionResult();
         }
 
         await _refreshTokenService.RevokeAsync(token);

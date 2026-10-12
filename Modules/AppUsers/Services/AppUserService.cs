@@ -37,7 +37,7 @@ public class AppUserService : IAppUserService
             if (profile is null)
             {
                 _logger.LogError("User not found");
-                return ApiResponse.NotFound("Không tìm thấy thông tin tài khoản hợp lệ");
+                return ApiResponse.NotFound<BaseResponse>("Không tìm thấy thông tin tài khoản hợp lệ");
             }
 
             return ApiResponse.Success(new ProfileResponseDto
@@ -52,12 +52,12 @@ public class AppUserService : IAppUserService
         catch (DbException ex)
         {
             _logger.LogError("Failed to get profile with database error: {Exception}", ex);
-            return ApiResponse.Error("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting profile");
-            return ApiResponse.Error("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Đã xảy ra lỗi khi lấy thông tin tài khoản, vui lòng thử lại sau");
         }
     }
 }

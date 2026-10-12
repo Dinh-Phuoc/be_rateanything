@@ -97,7 +97,7 @@ public static class AuthServiceExtensions
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     context.Response.ContentType = "application/json";
 
-                    var response = ApiResponse.Unauthorized("Vui lòng đăng nhập để tiếp tục");
+                    var response = ApiResponse.Unauthorized<BaseResponse>("Vui lòng đăng nhập để tiếp tục");
 
                     await context.Response.WriteAsJsonAsync(response);
                 }

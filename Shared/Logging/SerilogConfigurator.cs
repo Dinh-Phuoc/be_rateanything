@@ -22,7 +22,7 @@ public static class SerilogConfigurator
         var telegramBotToken = Environment.GetEnvironmentVariable("Telegram__BotToken");
         var telegramChatId = Environment.GetEnvironmentVariable("Telegram__ChatId");
 
-        var levelSwitch = new LoggingLevelSwitch(LogEventLevel.Warning);
+        var levelSwitch = new LoggingLevelSwitch(LogEventLevel.Information);
 
         var loggerConfig = new LoggerConfiguration()
             .MinimumLevel.ControlledBy(levelSwitch)

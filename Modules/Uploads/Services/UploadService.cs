@@ -45,7 +45,7 @@ public class UploadService : IUploadService
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to check file exists");
-            return ApiResponse.Error("Kiểm tra file thất bại, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Kiểm tra file thất bại, vui lòng thử lại sau");
         }
     }
 
@@ -56,7 +56,7 @@ public class UploadService : IUploadService
             var asset = await UploadFileAsync(dto.File);
 
             if (asset is null)
-                return ApiResponse.Error("Upload thất bại");
+                return ApiResponse.Error<BaseResponse>("Upload thất bại");
 
             _context.UploadedAssets.Add(asset);
             await _context.SaveChangesAsync();
@@ -74,7 +74,7 @@ public class UploadService : IUploadService
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to upload file");
-            return ApiResponse.Error("Upload thất bại, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Upload thất bại, vui lòng thử lại sau");
         }
     }
     public async Task<BaseResponse> UploadMultipleAsync(UploadMultipleFilesDto dto)
@@ -89,7 +89,7 @@ public class UploadService : IUploadService
 
                 if (asset is null)
                 {
-                    return ApiResponse.Error($"Upload thất bại cho file '{file.FileName}'");
+                    return ApiResponse.Error<BaseResponse>($"Upload thất bại cho file '{file.FileName}'");
                 }
 
                 assets.Add(asset);
@@ -111,7 +111,7 @@ public class UploadService : IUploadService
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to upload multiple files");
-            return ApiResponse.Error("Upload thất bại, vui lòng thử lại sau");
+            return ApiResponse.Error<BaseResponse>("Upload thất bại, vui lòng thử lại sau");
         }
     }
     public async Task<BaseResponse> DeleteAsync(string publicId)
@@ -123,7 +123,7 @@ public class UploadService : IUploadService
             if (result.Result != "ok" && result.Result != "not found")
             {
                 _logger.LogWarning("Failed to delete asset {PublicId}: {Result}", publicId, result.Result);
-                return ApiResponse.Error("Không thể xoá file");
+                return ApiResponse.Error<BaseResponse>("Không thể xoá file");
             }
 
             var asset = await _context.UploadedAssets.FirstOrDefaultAsync(a => a.PublicId == publicId);
@@ -138,7 +138,7 @@ public class UploadService : IUploadService
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to delete asset {PublicId}", publicId);
-            return ApiResponse.Error("Không thể xoá file");
+            return ApiResponse.Error<BaseResponse>("Không thể xoá file");
         }
     }
 

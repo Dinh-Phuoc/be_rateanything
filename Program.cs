@@ -6,6 +6,9 @@ using Modules.Auth.Extensions;
 using Modules.AppUsers.Extensions;
 using Modules.Posts.Extensions;
 using Modules.Uploads.Extensions;
+using Modules.Llm.Extensions;
+using Modules.AiChat.Extensions;
+using Modules.Notifications.Extensions;
 
 Env.Load();
 SerilogConfigurator.Configure();
@@ -18,14 +21,19 @@ try
     builder.Host.UseSerilog();
 
     builder.Services
+        .AddBackgroundJobs()
         .AddInfrastructure(builder.Configuration)
         .AddAuthModule(builder.Configuration)
         .AddAppUsersModule()
+        .AddLlmService()
         .AddPostModule()
+        .AddAiChatModule()
         .AddUploadsModule(builder.Configuration)
+        .AddNotificationsModule()
         .AddApiServices();
 
     var app = builder.Build();
+
     app.UseApiPipeline();
     app.Run();
 }

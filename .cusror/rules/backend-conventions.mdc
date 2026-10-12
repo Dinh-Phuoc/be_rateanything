@@ -1,0 +1,85 @@
+---
+description: Mandatory backend conventions for Rate-Anything. Apply whenever creating, modifying, debugging, or reviewing ASP.NET Core backend code.
+alwaysApply: true
+---
+
+# Rate-Anything Backend Conventions
+
+## 1. Inspect Before Implementing
+
+Before writing or modifying backend code, inspect the existing codebase to identify reusable implementations, including:
+
+- Shared response types and response factory methods.
+- Query parameter models and pagination helpers.
+- Existing service and controller patterns.
+- Authentication and current-user providers.
+- Logging and error-handling conventions.
+- Existing validators, serializers, EF Core configurations, and shared utilities.
+- Similar features that already implement the requested behavior.
+
+Do not recreate functionality that already exists.
+
+Do not assume a class, method, or helper works in a particular way based only on its name. Inspect its implementation and usage.
+
+## 2. Reuse Existing Infrastructure
+
+For new or modified API endpoints:
+
+- Use the existing `ApiResponse` and response types for standardized success and error responses.
+- Use the existing `ClientQuery` or feature-specific query DTO according to the project's conventions.
+- Use `CursorHelper` when implementing cursor pagination, following its actual API and existing usage.
+- Use the existing `ILogger<T>` and established logging conventions.
+- Reuse the existing authentication and current-user context.
+- Follow existing dependency injection, validation, EF Core, and DTO mapping patterns.
+
+Never create a new response wrapper, pagination helper, logging abstraction, or API convention without first verifying that the existing infrastructure cannot satisfy the requirement.
+
+## 3. GET Endpoint Requirements
+
+When implementing a GET endpoint:
+
+1. Inspect at least one comparable existing GET implementation.
+2. Determine whether the endpoint returns a single item, a collection, or paginated data.
+3. Use the existing response factory and query/pagination infrastructure.
+4. Apply authorization and ownership filters where required.
+5. Use asynchronous EF Core operations and cancellation tokens where supported by existing project conventions.
+6. Prefer `AsNoTracking()` for read-only EF Core queries where appropriate.
+7. Project to response DTOs instead of loading unnecessary entity data.
+8. Avoid N+1 queries, unnecessary `Include` calls, and loading entire tables into memory.
+9. Return not-found, validation, and unexpected errors using existing response conventions.
+10. Follow the project's logging policy; do not add success logs to GET requests when the established convention prohibits them.
+
+Do not automatically apply cursor pagination to every GET endpoint. Choose the appropriate pagination strategy based on the endpoint's actual requirements and existing project conventions.
+
+## 4. Error Handling and Logging
+
+- Reuse existing error response helpers.
+- Log unexpected exceptions with the exception object and useful structured context.
+- Do not expose stack traces, SQL errors, secrets, tokens, or internal implementation details to clients.
+- Do not duplicate logging already performed by shared middleware or infrastructure.
+- Follow established log levels for business validation, database failures, and unexpected exceptions.
+- Do not add noisy information logs to successful read operations.
+
+Do not introduce redundant try-catch blocks if existing middleware or a documented project pattern already handles the same concern. Verify the current architecture first.
+
+## 5. Source of Truth
+
+Read and follow `docs/service-layer-conventions.md` when implementing backend services.
+
+The actual source code is authoritative for understanding existing APIs and helper behavior. The conventions document defines the intended project standards.
+
+If the document and implementation disagree:
+
+1. Inspect relevant call sites and tests.
+2. Identify whether the implementation or documentation is outdated.
+3. Prefer the established, working project convention unless a change is explicitly required.
+4. Report meaningful discrepancies instead of silently introducing a third convention.
+
+## 6. Implementation and Verification
+
+Before finishing:
+
+- Review the diff for duplicated helpers, unnecessary abstractions, and unrelated changes.
+- Verify that new code follows existing conventions.
+- Build the affected project and run relevant tests when possible.
+- Report actual verification results. Never claim unexecuted checks passed.

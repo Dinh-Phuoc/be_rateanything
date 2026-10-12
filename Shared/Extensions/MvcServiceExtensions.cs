@@ -19,7 +19,10 @@ public static class MvcServiceExtensions
         });
 
         services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen();
+        services.AddSwaggerGen(options =>
+        {
+            options.EnableAnnotations();
+        });
 
         return services;
     }
