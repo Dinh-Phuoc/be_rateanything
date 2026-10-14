@@ -23,34 +23,30 @@ public class NotificationController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetNotifications([FromQuery] GetNotificationsQuery query)
+    public async Task<IActionResult> GetNotifications([FromQuery] ClientQuery clientQuery)
     {
-        var userId = _currentUserProvider.AuthInfo.CurrentUser.Id;
-        var result = await _notificationService.GetNotificationsAsync(userId, query);
-        return StatusCode(result.StatusCode, result);
+        var result = await _notificationService.GetNotificationsAsync(_currentUserProvider.AuthInfo, clientQuery);
+        return result.ToActionResult();
     }
 
     [HttpGet("unread-count")]
     public async Task<IActionResult> GetUnreadCount()
     {
-        var userId = _currentUserProvider.AuthInfo.CurrentUser.Id;
-        var result = await _notificationService.GetUnreadCountAsync(userId);
-        return StatusCode(result.StatusCode, result);
+        var result = await _notificationService.GetUnreadCountAsync(_currentUserProvider.AuthInfo);
+        return result.ToActionResult();
     }
 
     [HttpPut("{notificationId:guid}/read")]
     public async Task<IActionResult> MarkAsRead(Guid notificationId)
     {
-        var userId = _currentUserProvider.AuthInfo.CurrentUser.Id;
-        var result = await _notificationService.MarkAsReadAsync(userId, notificationId);
-        return StatusCode(result.StatusCode, result);
+        var result = await _notificationService.MarkAsReadAsync(_currentUserProvider.AuthInfo, notificationId);
+        return result.ToActionResult();
     }
 
     [HttpPut("read-all")]
     public async Task<IActionResult> MarkAllAsRead()
     {
-        var userId = _currentUserProvider.AuthInfo.CurrentUser.Id;
-        var result = await _notificationService.MarkAllAsReadAsync(userId);
-        return StatusCode(result.StatusCode, result);
+        var result = await _notificationService.MarkAllAsReadAsync(_currentUserProvider.AuthInfo);
+        return result.ToActionResult();
     }
 }

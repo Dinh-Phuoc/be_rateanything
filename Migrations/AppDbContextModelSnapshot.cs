@@ -386,6 +386,7 @@ namespace be_rateanything.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<string>("Metadata")
+                        .IsRequired()
                         .HasColumnType("json");
 
                     b.Property<string>("RecipientUserId")
@@ -518,7 +519,7 @@ namespace be_rateanything.Migrations
                     b.Property<Guid>("PostId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("Rating")
+                    b.Property<int?>("Rating")
                         .HasColumnType("int");
 
                     b.Property<int>("RepliesCount")
@@ -705,6 +706,29 @@ namespace be_rateanything.Migrations
                         .IsUnique();
 
                     b.ToTable("UploadAssets", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.UserSettings.Models.UserSettings", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("UserId", "Type");
+
+                    b.ToTable("UserSettings", (string)null);
                 });
 
             modelBuilder.Entity("Shared.Audit.AuditLog", b =>
@@ -947,6 +971,17 @@ namespace be_rateanything.Migrations
                         .IsRequired();
 
                     b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("Modules.UserSettings.Models.UserSettings", b =>
+                {
+                    b.HasOne("Modules.AppUsers.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Modules.AiChat.Models.AiConversation", b =>

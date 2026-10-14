@@ -1,12 +1,13 @@
 using Shared.Common;
 using Shared.Responses;
+using Shared.Provider;
 
 namespace Modules.Notifications.Interfaces;
 
 public interface INotificationService
 {
-    Task<BaseResponse> GetNotificationsAsync(string userId, GetNotificationsQuery query);
-    Task<BaseResponse> GetUnreadCountAsync(string userId);
-    Task<BaseResponse> MarkAsReadAsync(string userId, Guid notificationId);
-    Task<BaseResponse> MarkAllAsReadAsync(string userId);
+    Task<BaseResponse> GetNotificationsAsync(AuthInfo authInfo, ClientQuery query);
+    Task<BaseResponse> GetUnreadCountAsync(AuthInfo authInfo);
+    Task<BaseResponse> MarkAsReadAsync(AuthInfo authInfo, Guid notificationId);
+    Task<BaseResponse> MarkAllAsReadAsync(AuthInfo authInfo);
 }

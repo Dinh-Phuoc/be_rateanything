@@ -5,10 +5,11 @@ using Modules.Notifications.Services;
 namespace Shared.BackgroundJobs;
 
 public record CreateNotificationJob(
-    string ActorId,
+    BaseInfoJobs BaseInfoJobs,
     Guid PostId,
     Guid? CommentId,
-    NotificationType Type
+    NotificationType Type,
+    string? ParentCommentAuthorId = null  // For ReplyToComment notifications
 );
 
 public interface INotificationQueue
@@ -59,15 +60,26 @@ public class NotificationWorker : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 var notificationCreator = scope.ServiceProvider.GetRequiredService<INotificationCreator>();
 
-                if (job.CommentId.HasValue)
+                if (job.Type == NotificationType.ReplyToComment && job.CommentId.HasValue && !string.IsNullOrEmpty(job.ParentCommentAuthorId))
+                {
+                    // Handle reply to comment notification
+                    await notificationCreator.CreateReplyNotificationAsync(
+                        job.BaseInfoJobs,
+                        job.PostId,
+                        job.CommentId.Value,
+                        job.ParentCommentAuthorId,
+                        string.Empty  // UserName will be fetched if needed
+                    );
+                }
+                else if (job.CommentId.HasValue)
                 {
                     await notificationCreator.CreateCommentNotificationAsync(
-                        job.ActorId, job.PostId, job.CommentId.Value);
+                        job.BaseInfoJobs, job.PostId, job.CommentId.Value);
                 }
                 else
                 {
                     await notificationCreator.CreateReactionNotificationAsync(
-                        job.ActorId, job.PostId, job.Type);
+                        job.BaseInfoJobs, job.PostId, job.Type);
                 }
             }
             catch (Exception ex)

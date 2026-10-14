@@ -4,5 +4,5 @@ namespace Shared.Hub;
 
 public interface INotificationHubSender
 {
-    Task SendNotificationAsync(string userId, Notification notification);
+    Task SendNotificationAsync(string recipientUserId, BaseInfoJobs baseInfoJobs, Notification notification);
 }

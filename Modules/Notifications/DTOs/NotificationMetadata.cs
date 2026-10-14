@@ -7,34 +7,47 @@ namespace Modules.Notifications.DTOs;
 using NotificationType = Modules.Notifications.Models.NotificationType;
 
 // Base notification metadata interface
-public interface INotificationMetadata
+public interface IPostNotificationMetadata
 {
     Guid GetPrimaryPostId();
 }
 
-// Comment notification metadata
-public sealed record CommentOnPostMetadata(
-    Guid PostId,
-    Guid CommentId
-) : INotificationMetadata
+public class PostNotificationMetadata : IPostNotificationMetadata
 {
+    public Guid PostId { get; set; }
+    public string? AuthorId { get; set; }
+
+    public Guid GetPrimaryPostId() => PostId;
+    public string? GetAuthorId() => AuthorId;
+}
+
+// Comment notification metadata
+public class CommentOnPostMetadata : PostNotificationMetadata
+{
+    public Guid CommentId { get; set; }
+
+    public Guid GetCommentId() => CommentId;
+}
+
+// Reply to comment notification metadata
+public class ReplyToCommentMetadata : IPostNotificationMetadata
+{
+    public Guid PostId { get; set; }
+    public Guid ParentCommentId { get; set; }
+    public string? ParentCommentAuthorId { get; set; }
+    public string? ParentCommentAuthorUserName { get; set; }
+
     public Guid GetPrimaryPostId() => PostId;
 }
 
 // Like notification metadata
-public sealed record LikePostMetadata(
-    Guid PostId
-) : INotificationMetadata
+public class LikePostMetadata : PostNotificationMetadata
 {
-    public Guid GetPrimaryPostId() => PostId;
 }
 
 // Dislike notification metadata
-public sealed record DislikePostMetadata(
-    Guid PostId
-) : INotificationMetadata
+public class DislikePostMetadata : PostNotificationMetadata
 {
-    public Guid GetPrimaryPostId() => PostId;
 }
 
 // Metadata serializer helper
@@ -46,12 +59,12 @@ public static class NotificationMetadataSerializer
         WriteIndented = false,
     };
 
-    public static string Serialize<T>(T metadata) where T : INotificationMetadata
+    public static string Serialize<T>(T metadata) where T : IPostNotificationMetadata
     {
         return JsonSerializer.Serialize(metadata, Options);
     }
 
-    public static T? Deserialize<T>(string? json) where T : class, INotificationMetadata
+    public static T? Deserialize<T>(string? json) where T : class, IPostNotificationMetadata
     {
         if (string.IsNullOrEmpty(json)) return null;
         try
@@ -64,7 +77,7 @@ public static class NotificationMetadataSerializer
         }
     }
 
-    public static INotificationMetadata? Deserialize(string? json, NotificationType type)
+    public static IPostNotificationMetadata? Deserialize(string? json, NotificationType type)
     {
         if (string.IsNullOrEmpty(json)) return null;
         try
@@ -72,6 +85,7 @@ public static class NotificationMetadataSerializer
             return type switch
             {
                 NotificationType.CommentOnPost => Deserialize<CommentOnPostMetadata>(json),
+                NotificationType.ReplyToComment => Deserialize<ReplyToCommentMetadata>(json),
                 NotificationType.LikePost => Deserialize<LikePostMetadata>(json),
                 NotificationType.DislikePost => Deserialize<DislikePostMetadata>(json),
                 _ => null,

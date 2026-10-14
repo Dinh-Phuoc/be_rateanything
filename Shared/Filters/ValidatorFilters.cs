@@ -29,7 +29,7 @@ public class ValidationFilter : IAsyncActionFilter
             if (!result.IsValid)
             {
                 var errors = result.Errors.Select(e => e.ErrorMessage).ToList();
-                context.Result = ApiResponse.Error<BaseResponse>("Dữ liệu không hợp lệ", 400, errors: errors).ToActionResult();
+                context.Result = ApiResponse.Error<BaseResponse>($"Dữ liệu không hợp lệ: {string.Join(", ", errors)}", 400, errors: errors).ToActionResult();
                 return;
             }
         }

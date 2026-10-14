@@ -49,4 +49,6 @@ public interface IAiChatService
         CancellationToken ct = default);
 
     Task<int> GetMessageCountAsync(Guid conversationId, CancellationToken ct = default);
+
+    Task<int> GetTodayConversationCountAsync(string userId, CancellationToken ct = default);
 }

@@ -477,4 +477,18 @@ public class AiChatService : IAiChatService
                 (x.Role == ChatMessageRole.User || x.Role == ChatMessageRole.Assistant),
                 ct);
     }
+
+    public async Task<int> GetTodayConversationCountAsync(string userId, CancellationToken ct = default)
+    {
+        var todayStart = DateTime.UtcNow.Date;
+        var todayEnd = todayStart.AddDays(1);
+
+        return await _context.AiConversations
+            .AsNoTracking()
+            .CountAsync(x =>
+                x.UserId == userId &&
+                x.CreatedAt >= todayStart &&
+                x.CreatedAt < todayEnd,
+                ct);
+    }
 }

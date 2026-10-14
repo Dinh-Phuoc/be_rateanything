@@ -1,25 +1,10 @@
 using FluentValidation;
 using Modules.Uploads.DTOs;
+using Shared.Constants;
 
 public class UploadFileDtoValidator
     : AbstractValidator<UploadFileDto>
 {
-    private static readonly string[] AllowedMimeTypes =
-    [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ];
-
-    private static readonly string[] AllowedExtensions =
-    [
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp"
-    ];
-
-    private const long MaxFileSize = 5 * 1024 * 1024;
 
     public UploadFileDtoValidator()
     {
@@ -34,16 +19,16 @@ public class UploadFileDtoValidator
         RuleFor(x => x.File)
             .Must(file =>
                 file is not null &&
-                file.Length <= MaxFileSize)
-            .WithMessage("Kích thước file tối đa là 5 MB.");
+                file.Length <= Constants.MAX_FILE_SIZE)
+            .WithMessage($"Kích thước file tối đa là {Constants.MAX_FILE_SIZE_MB} MB.");
 
         RuleFor(x => x.File)
             .Must(file =>
                 file is not null &&
-                AllowedMimeTypes.Contains(
+                Constants.ALLOWED_MIME_TYPES.Contains(
                     file.ContentType,
                     StringComparer.OrdinalIgnoreCase))
-            .WithMessage("Chỉ hỗ trợ JPG, PNG và WebP.");
+            .WithMessage($"Chỉ hỗ trợ {string.Join(", ", Constants.ALLOWED_MIME_TYPES)}.");
 
         RuleFor(x => x.File)
             .Must(file =>
@@ -53,7 +38,7 @@ public class UploadFileDtoValidator
 
                 var extension = Path.GetExtension(file.FileName);
 
-                return AllowedExtensions.Contains(
+                return Constants.ALLOWED_EXTENSIONS.Contains(
                     extension,
                     StringComparer.OrdinalIgnoreCase);
             })

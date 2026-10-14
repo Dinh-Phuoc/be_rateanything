@@ -9,7 +9,7 @@ public class PostComment
     public Guid? ParentId { get; set; }
     public string Content { get; set; } = string.Empty;
     public int LikesCount { get; set; } = 0;
-    public required int Rating { get; set; }
+    public int? Rating { get; set; }
     public int RepliesCount { get; set; } = 0;
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }

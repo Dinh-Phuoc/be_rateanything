@@ -15,13 +15,11 @@ namespace Modules.Posts.Controllers;
 public class PostController : ControllerBase
 {
     private readonly IPostService _postService;
-    private readonly ILogger<PostController> _logger;
     private AuthInfo? AuthInfo => HttpContext.Items["AuthInfo"] as AuthInfo;
 
-    public PostController(IPostService postService, ILogger<PostController> logger)
+    public PostController(IPostService postService)
     {
         _postService = postService;
-        _logger = logger;
     }
 
     // Posts
@@ -80,6 +78,14 @@ public class PostController : ControllerBase
     public async Task<IActionResult> GetPostComments([FromRoute] Guid postId, [FromQuery] ClientQuery clientQuery)
     {
         var response = await _postService.GetPostCommentsAsync(postId, clientQuery, AuthInfo!);
+        return response.ToActionResult();
+    }
+
+    [Authorize]
+    [HttpGet("comments/replies/{parentCommentId}")]
+    public async Task<IActionResult> GetRepliesByParentCommentId([FromRoute] Guid parentCommentId, [FromQuery] ClientQuery clientQuery)
+    {
+        var response = await _postService.GetRepliesByParentCommentIdAsync(parentCommentId, clientQuery, AuthInfo!);
         return response.ToActionResult();
     }
 

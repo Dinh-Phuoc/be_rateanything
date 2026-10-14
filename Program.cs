@@ -9,6 +9,7 @@ using Modules.Uploads.Extensions;
 using Modules.Llm.Extensions;
 using Modules.AiChat.Extensions;
 using Modules.Notifications.Extensions;
+using Modules.UserSettings.Extensions;
 
 Env.Load();
 SerilogConfigurator.Configure();
@@ -30,6 +31,7 @@ try
         .AddAiChatModule()
         .AddUploadsModule(builder.Configuration)
         .AddNotificationsModule()
+        .AddUserSettingsModule()
         .AddApiServices();
 
     var app = builder.Build();

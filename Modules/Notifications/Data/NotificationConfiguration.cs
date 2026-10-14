@@ -20,6 +20,7 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         // JSON column for metadata
         builder.Property(n => n.Metadata)
+            .IsRequired()
             .HasColumnType("json");
 
         builder.Property(n => n.IsRead)

@@ -15,6 +15,7 @@ public interface IPostService
     Task<BaseResponse> BookmarkPostAsync(Guid postId, bool isBookmarked, AuthInfo authInfo);
     Task<BaseResponse> GetBookmarksAsync(ClientQuery query, AuthInfo authInfo);
     Task<BaseResponse> GetPostCommentsAsync(Guid postId, ClientQuery clientQuery, AuthInfo authInfo);
+    Task<BaseResponse> GetRepliesByParentCommentIdAsync(Guid parentCommentId, ClientQuery clientQuery, AuthInfo authInfo);
     Task<BaseResponse> CreatePostCommentAsync(Guid postId, CreatePostCommentDto comment, AuthInfo authInfo);
     Task<BaseResponse> DeletePostCommentAsync(Guid commentId, AuthInfo authInfo);
     Task<BaseResponse> MarkPostViewedAsync(Guid postId, AuthInfo authInfo);

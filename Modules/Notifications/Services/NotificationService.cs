@@ -8,6 +8,7 @@ using Shared.Data;
 using Shared.Helpers;
 using Shared.Helpers.CursorType;
 using Shared.Responses;
+using Shared.Provider;
 
 namespace Modules.Notifications.Services;
 
@@ -22,11 +23,12 @@ public class NotificationService : INotificationService
         _logger = logger;
     }
 
-    public async Task<BaseResponse> GetNotificationsAsync(string userId, GetNotificationsQuery query)
+    public async Task<BaseResponse> GetNotificationsAsync(AuthInfo authInfo, ClientQuery query)
     {
+        var userId = authInfo.CurrentUser.Id;
         try
         {
-            var limit = Math.Clamp(query.Limit, 1, 50);
+            var limit = Math.Clamp(query.PageSize, 1, 50);
 
             // Parse cursor
             NotificationCursor? cursor = null;
@@ -61,9 +63,9 @@ public class NotificationService : INotificationService
                     .ThenByDescending(n => n.Id);
             }
 
-            // Project to DTOs
+            // Project to DTOs for grouping
             var projected = orderedQuery
-                .Select(n => new NotificationDto
+                .Select(n => new NotificationForGroupingDto
                 {
                     Id = n.Id,
                     ActorUserId = n.ActorUserId,
@@ -97,8 +99,9 @@ public class NotificationService : INotificationService
         }
     }
 
-    public async Task<BaseResponse> GetUnreadCountAsync(string userId)
+    public async Task<BaseResponse> GetUnreadCountAsync(AuthInfo authInfo)
     {
+        var userId = authInfo.CurrentUser.Id;
         try
         {
             var count = await _context.Notifications
@@ -114,8 +117,9 @@ public class NotificationService : INotificationService
         }
     }
 
-    public async Task<BaseResponse> MarkAsReadAsync(string userId, Guid notificationId)
+    public async Task<BaseResponse> MarkAsReadAsync(AuthInfo authInfo, Guid notificationId)
     {
+        var userId = authInfo.CurrentUser.Id;
         try
         {
             var notification = await _context.Notifications
@@ -140,8 +144,9 @@ public class NotificationService : INotificationService
         }
     }
 
-    public async Task<BaseResponse> MarkAllAsReadAsync(string userId)
+    public async Task<BaseResponse> MarkAllAsReadAsync(AuthInfo authInfo)
     {
+        var userId = authInfo.CurrentUser.Id;
         try
         {
             var count = await _context.Notifications

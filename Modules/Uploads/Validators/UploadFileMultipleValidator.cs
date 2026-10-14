@@ -1,20 +1,11 @@
 using FluentValidation;
 using Modules.Uploads.DTOs;
+using Shared.Constants;
 namespace Modules.Uploads.Validators;
 
 public class UploadMultipleFilesDtoValidator
     : AbstractValidator<UploadMultipleFilesDto>
 {
-    private const int MaxFiles = 3;
-    private const long MaxFileSize = 5 * 1024 * 1024;
-
-    private static readonly string[] AllowedMimeTypes =
-    [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ];
-
     public UploadMultipleFilesDtoValidator()
     {
         RuleFor(x => x.Files)
@@ -22,22 +13,22 @@ public class UploadMultipleFilesDtoValidator
             .WithMessage("Vui lòng chọn ít nhất một file.");
 
         RuleFor(x => x.Files)
-            .Must(files => files.Length <= MaxFiles)
-            .WithMessage($"Chỉ được upload tối đa {MaxFiles} file.");
+            .Must(files => files.Length <= Constants.MAX_FILE_UPLOAD)
+            .WithMessage($"Chỉ được upload tối đa {Constants.MAX_FILE_UPLOAD} file.");
 
         RuleForEach(x => x.Files)
             .Must(file => file.Length > 0)
             .WithMessage("File không được rỗng.");
 
         RuleForEach(x => x.Files)
-            .Must(file => file.Length <= MaxFileSize)
-            .WithMessage("Mỗi file không được vượt quá 5 MB.");
+            .Must(file => file.Length <= Constants.MAX_FILE_SIZE)
+            .WithMessage($"Mỗi file không được vượt quá {Constants.MAX_FILE_SIZE_MB} MB.");
 
         RuleForEach(x => x.Files)
             .Must(file =>
-                AllowedMimeTypes.Contains(
+                Constants.ALLOWED_MIME_TYPES.Contains(
                     file.ContentType,
                     StringComparer.OrdinalIgnoreCase))
-            .WithMessage("Chỉ hỗ trợ JPG, PNG và WebP.");
+            .WithMessage($"Chỉ hỗ trợ {string.Join(", ", Constants.ALLOWED_MIME_TYPES)}.");
     }
 }

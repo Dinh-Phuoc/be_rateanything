@@ -10,9 +10,8 @@ public class CreatePostCommentDto
 
     public Guid? ParentCommentId { get; set; }
 
-    [Required(ErrorMessage = "Đánh giá không được để trống")]
     [Range(1, 5, ErrorMessage = "Đánh giá phải từ 1 đến 5 sao")]
-    public required int Rating { get; set; }
+    public int? Rating { get; set; }
 }
 
 public class CommentResponseDto
@@ -21,7 +20,8 @@ public class CommentResponseDto
     public required string Content { get; set; }
     public required DateTime CreatedAt { get; set; }
     public required AuthorDto Author { get; set; }
-    public required int Rating { get; set; }
+    public required Guid PostId { get; set; }
+    public int? Rating { get; set; }
     public int ReplyCount { get; set; }  // chỉ comment gốc mới có giá trị > 0
 }
 

@@ -360,6 +360,7 @@ public class LlmService : ILlmService
     private readonly ChatClient _chatClient;
     private readonly string _model;
     private const int MaxMessagesPerConversation = 50;
+    private const int MaxDailyConversations = 5;
 
     private readonly ILogger<LlmService> _logger;
     private readonly IAiChatService _aiChatService;
@@ -450,6 +451,18 @@ public class LlmService : ILlmService
         AuthInfo authInfo,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        // Check conversation limit per day (5 new conversations max)
+        if (request.ConversationId is null)
+        {
+            var todayConversationCount = await _aiChatService.GetTodayConversationCountAsync(authInfo.CurrentUser.Id, ct);
+            if (todayConversationCount >= MaxDailyConversations)
+            {
+                _logger.LogWarning("Conversation limit exceeded for user {UserId}", authInfo.CurrentUser.Id);
+                yield return new LlmStreamError("Bạn đã tạo đủ 5 cuộc trò chuyện hôm nay. Vui lòng tiếp tục cuộc trò chuyện hiện có hoặc thử lại vào ngày mai.");
+                yield break;
+            }
+        }
+
         var conversation =
              request.ConversationId is null
                  ? await _aiChatService.CreateConversationAsync(

@@ -9,9 +9,9 @@ using Microsoft.EntityFrameworkCore;
 using Modules.Posts.DTOs;
 using Shared.Helpers;
 using Shared.Helpers.CursorType;
-using System.Text.Json;
 using Modules.Notifications.Models;
 using Shared.BackgroundJobs;
+using System.Text.Json;
 
 namespace Modules.Posts.Services;
 
@@ -407,7 +407,17 @@ public class PostService : IPostService
                     ? NotificationType.LikePost
                     : NotificationType.DislikePost;
                 _ = _notificationQueue.EnqueueAsync(
-                    new CreateNotificationJob(userId, postId, null, notificationType));
+                    new CreateNotificationJob(
+                        new BaseInfoJobs
+                        {
+                            UserId = userId,
+                            UserName = authInfo.CurrentUser.UserName!,
+                            UserAvatarUrl = authInfo.CurrentUser.AvatarUrl!
+                        },
+                        postId,
+                        null,
+                        notificationType
+                    ));
             }
 
             return ApiResponse.Success();
@@ -595,7 +605,6 @@ public class PostService : IPostService
         try
         {
             var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
-
             var query = _context.PostComments
                 .Where(c => c.PostId == postId && c.ParentId == null)
                 .AsNoTracking();
@@ -619,6 +628,7 @@ public class PostService : IPostService
                     CreatedAt = c.CreatedAt,
                     Rating = c.Rating,
                     ReplyCount = c.RepliesCount,
+                    PostId = c.PostId,
                     Author = new AuthorDto
                     {
                         Id = c.User.Id,
@@ -640,6 +650,61 @@ public class PostService : IPostService
         }
     }
 
+    public async Task<BaseResponse> GetRepliesByParentCommentIdAsync(Guid parentCommentId, ClientQuery clientQuery, AuthInfo? authInfo)
+    {
+        try
+        {
+            var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
+
+            var query = _context.PostComments
+                .Where(c => c.ParentId == parentCommentId)
+                .AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(clientQuery.Cursor))
+            {
+                var cursor = CursorHelper.Decode<PostCursor>(clientQuery.Cursor);
+                if (cursor is null) return ApiResponse.Error<BaseResponse>("Cursor không hợp lệ");
+
+                query = query.Where(c => c.CreatedAt < cursor.CreatedAt
+                    || (c.CreatedAt == cursor.CreatedAt && c.Id < cursor.Id));
+            }
+
+            var projected = query
+                .OrderBy(c => c.CreatedAt)
+                .ThenByDescending(c => c.Id)
+                .Select(c => new CommentResponseDto
+                {
+                    Id = c.Id,
+                    Content = c.Content,
+                    CreatedAt = c.CreatedAt,
+                    Rating = c.Rating,
+                    ReplyCount = c.RepliesCount,
+                    PostId = c.PostId,
+                    Author = new AuthorDto
+                    {
+                        Id = c.User.Id,
+                        UserName = c.User.UserName!,
+                        AvatarUrl = c.User.AvatarUrl,
+                    },
+                });
+
+            var page = await CursorHelper.BuildCursorPaginateAsync(
+                projected, pageSize,
+                last => new PostCursor(last.CreatedAt, last.Id));
+
+            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage);
+        }
+        catch (DbException ex)
+        {
+            _logger.LogError(ex, "DbException while getting replies for parent comment {ParentCommentId}", parentCommentId);
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while getting replies for parent comment {ParentCommentId}", parentCommentId);
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+    }
     public async Task<BaseResponse> CreatePostCommentAsync(Guid postId, CreatePostCommentDto dto, AuthInfo authInfo)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -702,11 +767,41 @@ public class PostService : IPostService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            // Enqueue notification job for post author
+            // Enqueue notification job
             if (_notificationQueue != null)
             {
-                _ = _notificationQueue.EnqueueAsync(
-                    new CreateNotificationJob(authInfo.CurrentUser.Id, postId, comment.Id, NotificationType.CommentOnPost));
+                // If this is a reply to a comment, use ReplyToComment notification type
+                if (parent != null)
+                {
+                    _ = _notificationQueue.EnqueueAsync(
+                        new CreateNotificationJob(
+                            new BaseInfoJobs
+                            {
+                                UserId = authInfo.CurrentUser.Id,
+                                UserName = authInfo.CurrentUser.UserName!,
+                                UserAvatarUrl = authInfo.CurrentUser.AvatarUrl!
+                            },
+                            postId,
+                            comment.Id,
+                            NotificationType.ReplyToComment,
+                            parent.UserId  // Pass parent comment author ID
+                        ));
+                }
+                else
+                {
+                    _ = _notificationQueue.EnqueueAsync(
+                        new CreateNotificationJob(
+                            new BaseInfoJobs
+                            {
+                                UserId = authInfo.CurrentUser.Id,
+                                UserName = authInfo.CurrentUser.UserName!,
+                                UserAvatarUrl = authInfo.CurrentUser.AvatarUrl!
+                            },
+                            postId,
+                            comment.Id,
+                            NotificationType.CommentOnPost
+                        ));
+                }
             }
 
             var response = new CommentResponseDto
@@ -716,6 +811,7 @@ public class PostService : IPostService
                 CreatedAt = comment.CreatedAt,
                 Rating = comment.Rating,
                 ReplyCount = comment.RepliesCount,
+                PostId = postId,
                 Author = new AuthorDto
                 {
                     Id = authInfo.CurrentUser.Id,

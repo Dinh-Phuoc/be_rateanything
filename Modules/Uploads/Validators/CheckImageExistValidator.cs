@@ -1,5 +1,6 @@
 using FluentValidation;
 using Modules.Uploads.DTOs;
+using Shared.Constants;
 namespace Modules.Uploads.Validators;
 
 public class CheckImageExistsValidator
@@ -12,8 +13,8 @@ public class CheckImageExistsValidator
             .WithMessage("Danh sách hash không được rỗng.");
 
         RuleFor(x => x.HashImages)
-            .Must(x => x.Length <= 3)
-            .WithMessage("Chỉ được kiểm tra tối đa 3 file.");
+            .Must(x => x.Length <= Constants.MAX_FILE_UPLOAD)
+            .WithMessage($"Chỉ được kiểm tra tối đa {Constants.MAX_FILE_UPLOAD} file.");
 
         RuleForEach(x => x.HashImages)
             .NotEmpty()
