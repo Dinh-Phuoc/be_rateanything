@@ -47,8 +47,9 @@ public static class ApiResponse
     }
 
     public static CursorPaginatedResponse<T> CursorPaginated<T>(
-        List<T> data, string? nextCursor, bool hasNext, string message = "Thành công")
+        List<T> data, string? nextCursor, bool hasNext, int total, string message = "Thành công")
     {
+        Console.WriteLine($"Total: {total}");
         return new CursorPaginatedResponse<T>
         {
             StatusCode = 200,
@@ -61,6 +62,7 @@ public static class ApiResponse
             {
                 NextCursor = nextCursor,
                 HasNext = hasNext,
+                Total = total,
             },
         };
     }

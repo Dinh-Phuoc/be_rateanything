@@ -69,14 +69,14 @@ public class AiChatService : IAiChatService
         try
         {
             var userId = authInfo.CurrentUser.Id;
-            
+
             // Get message count
             var messageCount = await _context.AiMessages
-                .CountAsync(x => 
-                    x.ConversationId == conversationId && 
-                    (x.Role == ChatMessageRole.User || x.Role == ChatMessageRole.Assistant), 
+                .CountAsync(x =>
+                    x.ConversationId == conversationId &&
+                    (x.Role == ChatMessageRole.User || x.Role == ChatMessageRole.Assistant),
                     ct);
-            
+
             var conversation = await _context.AiConversations
                                 .AsNoTracking()
                                 .Where(x => x.Id == conversationId)
@@ -171,7 +171,7 @@ public class AiChatService : IAiChatService
                 .Select(x => new
                 {
                     Conversation = x,
-                    MessageCount = x.Messages.Count(m => 
+                    MessageCount = x.Messages.Count(m =>
                         m.Role == ChatMessageRole.User || m.Role == ChatMessageRole.Assistant)
                 })
                 .ToListAsync(ct);
@@ -297,10 +297,13 @@ public class AiChatService : IAiChatService
                 x => new AiChatMessageCursor(x.CreatedAt, x.Id)
             );
 
+            var total = await messagesQuery.CountAsync(ct);
+
             return ApiResponse.CursorPaginated(
                 result.Items,
                 result.NextCursor,
-                result.HasNextPage
+                result.HasNextPage,
+                total
             );
         }
         catch (Exception ex)

@@ -18,6 +18,7 @@ public interface IPostService
     Task<BaseResponse> GetRepliesByParentCommentIdAsync(Guid parentCommentId, ClientQuery clientQuery, AuthInfo authInfo);
     Task<BaseResponse> CreatePostCommentAsync(Guid postId, CreatePostCommentDto comment, AuthInfo authInfo);
     Task<BaseResponse> DeletePostCommentAsync(Guid commentId, AuthInfo authInfo);
+    Task<BaseResponse> ReactToCommentAsync(Guid commentId, ReactToCommentDto dto, AuthInfo authInfo, CancellationToken ct = default);
     Task<BaseResponse> MarkPostViewedAsync(Guid postId, AuthInfo authInfo);
     Task<BaseResponse> UpdatePostAsync(Post post, AuthInfo authInfo);
     Task<BaseResponse> DeletePostAsync(Guid id, AuthInfo authInfo);

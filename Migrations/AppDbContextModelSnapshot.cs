@@ -437,6 +437,37 @@ namespace be_rateanything.Migrations
                     b.ToTable("Bookmarks", (string)null);
                 });
 
+            modelBuilder.Entity("Modules.Posts.Models.CommentReaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("CommentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommentId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CommentId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("CommentReactions", (string)null);
+                });
+
             modelBuilder.Entity("Modules.Posts.Models.Post", b =>
                 {
                     b.Property<Guid>("Id")
@@ -510,6 +541,9 @@ namespace be_rateanything.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("DislikesCount")
+                        .HasColumnType("int");
+
                     b.Property<int>("LikesCount")
                         .HasColumnType("int");
 
@@ -538,7 +572,7 @@ namespace be_rateanything.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.HasIndex("PostId", "CreatedAt");
+                    b.HasIndex("PostId", "LikesCount", "CreatedAt");
 
                     b.ToTable("PostComments", (string)null);
                 });
@@ -891,6 +925,25 @@ namespace be_rateanything.Migrations
                     b.Navigation("Post");
                 });
 
+            modelBuilder.Entity("Modules.Posts.Models.CommentReaction", b =>
+                {
+                    b.HasOne("Modules.Posts.Models.PostComment", "Comment")
+                        .WithMany("Reactions")
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modules.AppUsers.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Comment");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Modules.Posts.Models.Post", b =>
                 {
                     b.HasOne("Modules.AppUsers.Models.AppUser", "Author")
@@ -1004,6 +1057,11 @@ namespace be_rateanything.Migrations
 
                     b.Navigation("Links");
 
+                    b.Navigation("Reactions");
+                });
+
+            modelBuilder.Entity("Modules.Posts.Models.PostComment", b =>
+                {
                     b.Navigation("Reactions");
                 });
 #pragma warning restore 612, 618

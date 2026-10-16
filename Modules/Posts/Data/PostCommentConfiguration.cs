@@ -33,12 +33,18 @@ public class PostCommentConfiguration
             .HasForeignKey(c => c.PostId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Comment -> Reactions
+        builder.HasMany(c => c.Reactions)
+            .WithOne(r => r.Comment)
+            .HasForeignKey(r => r.CommentId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasQueryFilter(comment => comment.DeletedAt == null);
 
         builder.HasIndex(comment => new
         {
             comment.PostId,
+            comment.LikesCount,
             comment.CreatedAt
         });
 

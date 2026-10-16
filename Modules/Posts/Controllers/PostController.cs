@@ -10,6 +10,7 @@ using Shared.Provider;
 
 namespace Modules.Posts.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("/posts")]
 public class PostController : ControllerBase
@@ -102,6 +103,15 @@ public class PostController : ControllerBase
     public async Task<IActionResult> DeletePostComment([FromRoute] Guid postId, [FromRoute] Guid commentId)
     {
         var response = await _postService.DeletePostCommentAsync(commentId, AuthInfo!);
+        return response.ToActionResult();
+    }
+
+    [Authorize]
+    [EnableRateLimiting("TogglePolicy")]
+    [HttpPost("comments/{commentId}/react")]
+    public async Task<IActionResult> ReactToComment([FromRoute] Guid commentId, [FromBody] ReactToCommentDto dto)
+    {
+        var response = await _postService.ReactToCommentAsync(commentId, dto, AuthInfo!);
         return response.ToActionResult();
     }
 

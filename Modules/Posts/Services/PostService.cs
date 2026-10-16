@@ -12,6 +12,9 @@ using Shared.Helpers.CursorType;
 using Modules.Notifications.Models;
 using Shared.BackgroundJobs;
 using System.Text.Json;
+using MySqlConnector;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Modules.Posts.Services;
 
@@ -282,7 +285,8 @@ public class PostService : IPostService
                         .Select(link => new
                         {
                             link.Url,
-                            link.Type
+                            link.Type,
+                            link.Id
                         })
                         .ToList(),
 
@@ -307,6 +311,8 @@ public class PostService : IPostService
                 .ThenByDescending(post => post.Id);
 
             var resultList = await sortedQuery.Take(pageSize + 1).ToListAsync();
+
+            var total = await sortedQuery.CountAsync();
 
             var hasNextPage = resultList.Count > pageSize;
 
@@ -344,7 +350,7 @@ public class PostService : IPostService
                 post.IsBookmarked,
             }).ToList();
 
-            return ApiResponse.CursorPaginated(responseItems, nextCursor, hasNextPage);
+            return ApiResponse.CursorPaginated(responseItems, nextCursor, hasNextPage, total);
         }
         catch (DbException exception)
         {
@@ -510,6 +516,8 @@ public class PostService : IPostService
                 }
             }
 
+            var total = await bookmarks.CountAsync();
+
             var query = bookmarks
                 .OrderByDescending(b => b.CreatedAt)
                 .ThenByDescending(b => b.Id)
@@ -575,7 +583,7 @@ public class PostService : IPostService
                 nextCursor = CursorHelper.Encode(new BookmarkCursor(lastBookmark.CreatedAt, lastBookmark.Id));
             }
 
-            return ApiResponse.CursorPaginated(bookmarksResult, nextCursor, hasNextPage);
+            return ApiResponse.CursorPaginated(bookmarksResult, nextCursor, hasNextPage, total);
         }
         catch (DbException exception)
         {
@@ -588,23 +596,14 @@ public class PostService : IPostService
             return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
-
-    public async Task<BaseResponse> UpdatePostAsync(Post post, AuthInfo authInfo)
-    {
-        throw new NotImplementedException();
-    }
-
-    public async Task<BaseResponse> DeletePostAsync(Guid id, AuthInfo authInfo)
-    {
-        throw new NotImplementedException();
-    }
-
     // Comments
     public async Task<BaseResponse> GetPostCommentsAsync(Guid postId, ClientQuery clientQuery, AuthInfo? authInfo)
     {
         try
         {
             var pageSize = Math.Clamp(clientQuery.PageSize, 1, 50);
+            var currentUserId = authInfo?.CurrentUser.Id ?? "";
+
             var query = _context.PostComments
                 .Where(c => c.PostId == postId && c.ParentId == null)
                 .AsNoTracking();
@@ -619,7 +618,9 @@ public class PostService : IPostService
             }
 
             var projected = query
-                .OrderByDescending(c => c.CreatedAt)
+                // Sort by likes descending, then by newest first
+                .OrderByDescending(c => c.LikesCount)
+                .ThenByDescending(c => c.CreatedAt)
                 .ThenByDescending(c => c.Id)
                 .Select(c => new CommentResponseDto
                 {
@@ -629,6 +630,12 @@ public class PostService : IPostService
                     Rating = c.Rating,
                     ReplyCount = c.RepliesCount,
                     PostId = c.PostId,
+                    LikeCount = c.LikesCount,
+                    DislikeCount = c.DislikesCount,
+                    MyReaction = c.Reactions
+                        .Where(r => r.UserId == currentUserId)
+                        .Select(r => (int?)r.Type)
+                        .FirstOrDefault(),
                     Author = new AuthorDto
                     {
                         Id = c.User.Id,
@@ -636,20 +643,25 @@ public class PostService : IPostService
                         AvatarUrl = c.User.AvatarUrl,
                     },
                 });
+            var total = await query.CountAsync();
 
             var page = await CursorHelper.BuildCursorPaginateAsync(
                 projected, pageSize,
                 last => new PostCursor(last.CreatedAt, last.Id));
 
-            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage);
+            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage, total);
         }
         catch (DbException ex)
         {
             _logger.LogError(ex, "DbException while getting comments for post {PostId}", postId);
             return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while getting comments for post {PostId}", postId);
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
     }
-
     public async Task<BaseResponse> GetRepliesByParentCommentIdAsync(Guid parentCommentId, ClientQuery clientQuery, AuthInfo? authInfo)
     {
         try
@@ -688,11 +700,13 @@ public class PostService : IPostService
                     },
                 });
 
+            var total = await query.CountAsync();
+
             var page = await CursorHelper.BuildCursorPaginateAsync(
                 projected, pageSize,
                 last => new PostCursor(last.CreatedAt, last.Id));
 
-            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage);
+            return ApiResponse.CursorPaginated(page.Items, page.NextCursor, page.HasNextPage, total);
         }
         catch (DbException ex)
         {
@@ -835,7 +849,6 @@ public class PostService : IPostService
             return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
-
     public async Task<BaseResponse> DeletePostCommentAsync(Guid commentId, AuthInfo authInfo)
     {
         var comment = await _context.PostComments
@@ -907,4 +920,155 @@ public class PostService : IPostService
             return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
         }
     }
+
+    public async Task<BaseResponse> UpdatePostAsync(Post post, AuthInfo authInfo)
+    {
+        throw new NotImplementedException();
+    }
+
+    public async Task<BaseResponse> DeletePostAsync(Guid id, AuthInfo authInfo)
+    {
+        throw new NotImplementedException();
+    }
+
+    private const int MaxReactAttempts = 3;
+
+    public async Task<BaseResponse> ReactToCommentAsync(
+        Guid commentId,
+        ReactToCommentDto dto,
+        AuthInfo authInfo,
+        CancellationToken ct = default)
+    {
+        var userId = authInfo.CurrentUser.Id;
+
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    // null = xóa reaction, có giá trị = thêm/update reaction
+                    return await SetReactionAsync(commentId, userId, dto.ReactionType.Value, ct);
+
+                }
+                catch (Exception ex) when (attempt < MaxReactAttempts && IsRetryable(ex))
+                {
+                    _context.ChangeTracker.Clear();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while reacting to comment {CommentId}", commentId);
+            return ApiResponse.Error<BaseResponse>("Có lỗi xảy ra, vui lòng thử lại sau");
+        }
+    }
+
+    private async Task<BaseResponse> SetReactionAsync(
+    Guid commentId, string userId, CommentReactionType? target, CancellationToken ct)
+    {
+        await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+        if (!await LockCommentAsync(tx, commentId, ct))
+        {
+            _logger.LogWarning("Comment not found for commentId: {CommentId}", commentId);
+            return ApiResponse.NotFound<BaseResponse>("Không tìm thấy bình luận");
+        }
+
+        var existing = await _context.CommentReactions
+            .FirstOrDefaultAsync(r => r.CommentId == commentId && r.UserId == userId, ct);
+
+        if (existing?.Type == target || (existing is null && target is null))
+            return ApiResponse.Success();          // idempotent, dispose tx sẽ rollback phần rỗng
+
+        int likeDelta = 0, dislikeDelta = 0;
+        if (existing is not null) Accumulate(existing.Type, -1, ref likeDelta, ref dislikeDelta);
+        if (target is { } nw) Accumulate(nw, +1, ref likeDelta, ref dislikeDelta);
+
+        if (existing is null)
+        {
+            _context.CommentReactions.Add(new CommentReaction
+            {
+                Id = Guid.NewGuid(),
+                CommentId = commentId,
+                UserId = userId,
+                Type = target!.Value,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+        else if (target is null)
+        {
+            _context.CommentReactions.Remove(existing);
+        }
+        else
+        {
+            existing.Type = target.Value;
+        }
+
+        await _context.SaveChangesAsync(ct);
+
+        await _context.PostComments
+            .Where(c => c.Id == commentId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.LikesCount, c => c.LikesCount + likeDelta)
+                .SetProperty(c => c.DislikesCount, c => c.DislikesCount + dislikeDelta), ct);
+
+        await tx.CommitAsync(ct);
+        return ApiResponse.Success();
+    }
+
+    private static void Accumulate(CommentReactionType type, int delta, ref int like, ref int dislike)
+    {
+        if (type == CommentReactionType.Like) like += delta;
+        else dislike += delta;
+    }
+
+    private static bool IsRetryable(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is MySqlException mySql &&
+                mySql.ErrorCode is MySqlErrorCode.LockDeadlock
+                    or MySqlErrorCode.LockWaitTimeout)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> LockCommentAsync(
+        IDbContextTransaction tx, Guid commentId, CancellationToken ct)
+    {
+        // Lấy tên bảng/cột từ model để không lệch khi đổi mapping
+        var entityType = _context.Model.FindEntityType(typeof(PostComment))!;
+        var table = entityType.GetTableName()!;
+        var storeObject = StoreObjectIdentifier.Table(table, entityType.GetSchema());
+
+        string Column(string property) =>
+            entityType.FindProperty(property)!.GetColumnName(storeObject)!;
+
+        await using var cmd = _context.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = tx.GetDbTransaction();   // bắt buộc: tham gia cùng transaction của EF
+        cmd.CommandText = $"""
+        SELECT 1
+        FROM `{table}`
+        WHERE `{Column(nameof(PostComment.Id))}` = @id
+          AND `{Column(nameof(PostComment.DeletedAt))}` IS NULL
+        FOR UPDATE
+        """;
+
+        var p = cmd.CreateParameter();
+        p.ParameterName = "@id";
+        p.Value = commentId;
+        cmd.Parameters.Add(p);
+
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
 }

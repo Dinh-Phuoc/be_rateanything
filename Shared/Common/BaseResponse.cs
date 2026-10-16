@@ -34,6 +34,7 @@ public class CursorPaginationMeta
 {
     public string? NextCursor { get; set; }
     public bool HasNext { get; set; }
+    public int Total { get; set; }
 }
 
 public class CursorPaginatedResponse<T> : BaseResponse

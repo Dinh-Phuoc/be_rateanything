@@ -85,7 +85,9 @@ public class NotificationService : INotificationService
             // Group notifications
             var grouped = NotificationGroupingHelper.GroupNotifications(page.Items);
 
-            return ApiResponse.CursorPaginated(grouped, page.NextCursor, page.HasNextPage);
+            var total = await projected.CountAsync();
+
+            return ApiResponse.CursorPaginated(grouped, page.NextCursor, page.HasNextPage, total);
         }
         catch (DbException ex)
         {
