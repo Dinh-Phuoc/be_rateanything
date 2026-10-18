@@ -4,6 +4,7 @@ public class UploadedAsset
 {
     public Guid Id { get; set; }
     public required string PublicId { get; set; }
+    public required string UserId { get; set; }
     public required string Url { get; set; }
     public required string HashImage { get; set; }
     public required string Name { get; set; }

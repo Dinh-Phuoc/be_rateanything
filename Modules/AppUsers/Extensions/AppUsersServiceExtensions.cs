@@ -1,5 +1,7 @@
-namespace Modules.AppUsers.Extensions;
 using Modules.AppUsers.Interfaces;
+using Modules.AppUsers.Services;
+
+namespace Modules.AppUsers.Extensions;
 
 public static class AppUsersServiceExtensions
 {

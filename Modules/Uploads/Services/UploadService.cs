@@ -27,7 +27,7 @@ public class UploadService : IUploadService
         _logger = logger;
     }
 
-    public async Task<BaseResponse> CheckFileExistsAsync(CheckImageExistsDto dto)
+    public async Task<BaseResponse> CheckFileExistsAsync(CheckImageExistsDto dto, string userId)
     {
         try
         {
@@ -49,11 +49,11 @@ public class UploadService : IUploadService
         }
     }
 
-    public async Task<BaseResponse> UploadAsync(UploadFileDto dto)
+    public async Task<BaseResponse> UploadAsync(UploadFileDto dto, string userId)
     {
         try
         {
-            var asset = await UploadFileAsync(dto.File);
+            var asset = await UploadFileAsync(dto.File, userId);
 
             if (asset is null)
                 return ApiResponse.Error<BaseResponse>("Upload thất bại");
@@ -77,7 +77,7 @@ public class UploadService : IUploadService
             return ApiResponse.Error<BaseResponse>("Upload thất bại, vui lòng thử lại sau");
         }
     }
-    public async Task<BaseResponse> UploadMultipleAsync(UploadMultipleFilesDto dto)
+    public async Task<BaseResponse> UploadMultipleAsync(UploadMultipleFilesDto dto, string userId)
     {
         try
         {
@@ -85,7 +85,7 @@ public class UploadService : IUploadService
 
             foreach (var file in dto.Files)
             {
-                var asset = await UploadFileAsync(file);
+                var asset = await UploadFileAsync(file, userId);
 
                 if (asset is null)
                 {
@@ -114,7 +114,7 @@ public class UploadService : IUploadService
             return ApiResponse.Error<BaseResponse>("Upload thất bại, vui lòng thử lại sau");
         }
     }
-    public async Task<BaseResponse> DeleteAsync(string publicId)
+    public async Task<BaseResponse> DeleteAsync(string publicId, string userId)
     {
         try
         {
@@ -142,7 +142,7 @@ public class UploadService : IUploadService
         }
     }
 
-    private async Task<UploadedAsset?> UploadFileAsync(IFormFile file)
+    private async Task<UploadedAsset?> UploadFileAsync(IFormFile file, string userId)
     {
         await using var stream = file.OpenReadStream();
 
@@ -177,10 +177,12 @@ public class UploadService : IUploadService
             Width = result.Width,
             Height = result.Height,
             Name = file.FileName,
+            UserId = userId,
             HashImage = hashImage,
             CreatedAt = DateTime.UtcNow,
         };
     }
+
     private static UploadResponseDto MapToResponse(UploadedAsset asset)
     {
         return new UploadResponseDto

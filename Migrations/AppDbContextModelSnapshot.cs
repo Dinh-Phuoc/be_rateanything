@@ -331,6 +331,35 @@ namespace be_rateanything.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Modules.AppUsers.Models.UserFollow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FollowerId")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("FollowingId")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FollowerId");
+
+                    b.HasIndex("FollowingId");
+
+                    b.HasIndex("FollowerId", "FollowingId")
+                        .IsUnique();
+
+                    b.ToTable("UserFollows", (string)null);
+                });
+
             modelBuilder.Entity("Modules.Auth.Models.RefreshToken", b =>
                 {
                     b.Property<int>("Id")
@@ -728,6 +757,10 @@ namespace be_rateanything.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<double>("Width")
                         .HasColumnType("double");
 
@@ -882,6 +915,25 @@ namespace be_rateanything.Migrations
                         .IsRequired();
 
                     b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Modules.AppUsers.Models.UserFollow", b =>
+                {
+                    b.HasOne("Modules.AppUsers.Models.AppUser", "Follower")
+                        .WithMany()
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modules.AppUsers.Models.AppUser", "Following")
+                        .WithMany()
+                        .HasForeignKey("FollowingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Follower");
+
+                    b.Navigation("Following");
                 });
 
             modelBuilder.Entity("Modules.Auth.Models.RefreshToken", b =>

@@ -254,39 +254,39 @@ public class PostService : IPostService
 
             // Thêm IsViewed column và sắp xếp: unviewed trước (IsViewed=false=0, viewed=true=1)
             var query = posts
-                .Select(post => new
+                .Select(post => new PostResponseDto
                 {
-                    post.Id,
-                    post.Content,
-                    post.Rating,
-                    post.LikeCount,
-                    post.DislikeCount,
-                    post.CommentCount,
-                    post.CreatedAt,
+                    Id = post.Id,
+                    Content = post.Content,
+                    Rating = post.Rating,
+                    LikeCount = post.LikeCount,
+                    DislikeCount = post.DislikeCount,
+                    CommentCount = post.CommentCount,
+                    CreatedAt = post.CreatedAt,
 
-                    Author = new
+                    Author = new UserResponseDto
                     {
-                        post.Author.Id,
-                        post.Author.UserName,
-                        post.Author.AvatarUrl
+                        Id = post.Author.Id,
+                        UserName = post.Author.UserName!,
+                        AvatarUrl = post.Author.AvatarUrl
                     },
 
                     Images = post.Images
-                        .Select(image => new
+                        .Select(image => new ImageResponseDto
                         {
-                            image.Url,
-                            image.PublicId,
-                            image.Width,
-                            image.Height
+                            Url = image.Url,
+                            PublicId = image.PublicId,
+                            Width = image.Width,
+                            Height = image.Height
                         })
                         .ToList(),
 
                     Links = post.Links
-                        .Select(link => new
+                        .Select(link => new LinkResponseDto
                         {
-                            link.Url,
-                            link.Type,
-                            link.Id
+                            Url = link.Url,
+                            Type = link.Type,
+                            Id = link.Id
                         })
                         .ToList(),
 
@@ -327,7 +327,7 @@ public class PostService : IPostService
             {
                 var lastPost = resultList[^1];
                 nextCursor = CursorHelper.Encode(new PostFeedCursor(
-                    lastPost.IsViewed,
+                    lastPost.IsViewed ?? false,
                     lastPost.CreatedAt,
                     lastPost.Id
                 ));
@@ -523,48 +523,53 @@ public class PostService : IPostService
                 .ThenByDescending(b => b.Id)
                 .Take(clientQuery.PageSize + 1)
                 .AsSplitQuery()
-                .Select(b => new
+                .Select(b => new PostResponseDto
+
                 {
-                    b.Id,
-                    b.PostId,
-                    b.CreatedAt,
+                    Id = b.Post.Id,
+                    Content = b.Post.Content,
+                    Rating = b.Post.Rating,
+                    LikeCount = b.Post.LikeCount,
+                    DislikeCount = b.Post.DislikeCount,
+                    CommentCount = b.Post.CommentCount,
+                    CreatedAt = b.Post.CreatedAt,
 
-                    Post = new
+                    Author = new UserResponseDto
                     {
-                        b.Post.Id,
-                        b.Post.Content,
-                        b.Post.Rating,
-                        b.Post.LikeCount,
-                        b.Post.DislikeCount,
-                        b.Post.CommentCount,
-                        b.Post.CreatedAt,
+                        Id = b.Post.Author.Id,
+                        UserName = b.Post.Author.UserName!,
+                        AvatarUrl = b.Post.Author.AvatarUrl
+                    },
 
-                        Author = new
+                    Images = b.Post.Images
+                        .Select(image => new ImageResponseDto
                         {
-                            b.Post.Author.Id,
-                            b.Post.Author.UserName,
-                            b.Post.Author.AvatarUrl
-                        },
-
-                        Images = b.Post.Images
-                        .Select(image => new
-                        {
-                            image.Url,
-                            image.PublicId,
-                            image.Width,
-                            image.Height
+                            Url = image.Url,
+                            PublicId = image.PublicId,
+                            Width = image.Width,
+                            Height = image.Height
                         })
                         .ToList(),
 
-                        Links = b.Post.Links
-                        .Select(link => new
+                    Links = b.Post.Links
+                        .Select(link => new LinkResponseDto
                         {
-                            link.Url,
-                            link.Type
+                            Url = link.Url,
+                            Type = link.Type,
+                            Id = link.Id
                         })
-                        .ToList()
-                    }
-                });
+                        .ToList(),
+
+                    MyReaction = userId != null ? b.Post.Reactions
+                        .Where(reaction =>
+                            reaction.UserId == userId)
+                        .Select(reaction =>
+                            (ReactionType?)reaction.Type)
+                        .FirstOrDefault() : null,
+
+                    IsBookmarked = true,
+                }
+                );
 
             var bookmarksResult = await query.ToListAsync();
 
