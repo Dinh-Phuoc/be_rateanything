@@ -1,0 +1,13 @@
+---
+description: EF Core query and database safety
+globs: "**/*.{cs}"
+alwaysApply: false
+---
+
+- Inspect entity relationships and query filters before modifying queries.
+- Use AsNoTracking for read-only queries when appropriate.
+- Avoid N+1 queries and unnecessary Include calls.
+- Check generated SQL and pagination ordering for expensive queries.
+- Consider transaction boundaries and partial-failure behavior for multi-step writes.
+- Check foreign keys, delete behavior, indexes, and migrations before changing relationships.
+- Do not introduce migrations without explaining the schema changes.
