@@ -28,7 +28,8 @@ public static class InfrastructureServiceExtensions
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
         {
-            options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
+            options.UseMySql(connectionString, ServerVersionProvider.Resolve());
+            // options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
             options.AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>());
         });
 
