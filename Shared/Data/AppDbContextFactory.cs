@@ -21,8 +21,7 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
             .Build();
 
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? configuration.GetConnectionString("DefaultConnection")
-            ?? "Server=localhost;Database=rateanything;User=root;Password=password;";
+            ?? configuration.GetConnectionString("DefaultConnection");
 
         optionsBuilder.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
 

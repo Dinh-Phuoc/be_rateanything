@@ -70,7 +70,6 @@ Logs/
 *.log
 
 docker-compose.override.yml
-docker-compose.yml
 .docker/
 
 ## OS junk files
