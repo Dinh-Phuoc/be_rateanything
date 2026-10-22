@@ -1,0 +1,37 @@
+# Git
+.git/
+.gitignore
+
+# Build artifacts
+**/bin/
+**/obj/
+**/out/
+**/Logs/
+**/logs/
+artifacts/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+appsettings.json
+appsettings.*.json
+secrets.json
+*.pem
+*.key
+*.pfx
+
+# Local database files
+mysql-data/
+*.db
+*.sqlite
+
+# Docker configuration not needed by the build
+docker-compose.yml
+docker-compose.override.yml
+.docker/

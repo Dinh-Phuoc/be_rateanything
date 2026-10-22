@@ -1,0 +1,97 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: rateanything-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-rateanything}
+      MYSQL_USER: ${MYSQL_USER:-rate_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-u",
+          "root",
+          "--password=$$MYSQL_ROOT_PASSWORD",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  logs-init:
+    image: mysql:8.0
+    container_name: rateanything-logs-init
+    restart: "no"
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+    volumes:
+      - ./Shared/Logging/logs-table.sql:/scripts/logs-table.sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mysql \
+          --protocol=TCP \
+          -h mysql \
+          -P 3306 \
+          -u root \
+          "$${MYSQL_DATABASE:-rateanything}" \
+          < /scripts/logs-table.sql
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rateanything-migrate
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-rateanything};User=${MYSQL_USER:-rate_app};Password=${MYSQL_PASSWORD:?MYSQL_PASSWORD is required};"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["./efbundle"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      logs-init:
+        condition: service_completed_successfully
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rateanything-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__DefaultConnection: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-rateanything};User=${MYSQL_USER:-rate_app};Password=${MYSQL_PASSWORD:?MYSQL_PASSWORD is required};"
+    ports:
+      - "127.0.0.1:5163:8080"
+    volumes:
+      - dataprotection_keys:/root/.aspnet/DataProtection-Keys
+    depends_on:
+      mysql:
+        condition: service_healthy
+      logs-init:
+        condition: service_completed_successfully
+
+volumes:
+  mysql_data:
+  dataprotection_keys:
