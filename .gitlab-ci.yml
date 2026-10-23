@@ -5,57 +5,40 @@ stages:
 
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
     - when: never
 
 variables:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-  DOCKER_HOST: "tcp://docker:2376"
-  DOCKER_TLS_CERTDIR: "/certs"
-  DOCKER_TLS_VERIFY: "1"
-  DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
   DOCKER_DRIVER: overlay2
 
-# 1. Kiểm tra source .NET 10
+default:
+  tags:
+    - be-rate-runner
+
 validate_backend:
   stage: validate
   image: mcr.microsoft.com/dotnet/sdk:10.0
-  tags:
-    - gitlab-org-medium
   script:
     - dotnet --info
-    - dotnet restore
-    - dotnet build --configuration Release --no-restore
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - dotnet restore be_rateanything.csproj
+    - dotnet build be_rateanything.csproj --configuration Release --no-restore
 
-# 2. Build image và push lên GitLab Container Registry
 build_image:
   stage: build
   image: docker:cli
-  services:
-    - name: docker:dind
-      alias: docker
-  tags:
-    - gitlab-org-docker
+  needs:
+    - job: validate_backend
   before_script:
-    - echo "$CI_REGISTRY_PASSWORD" |
-      docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
   script:
     - docker info
     - docker build --pull -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
     - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
 
-# 3. Deploy image lên VPS qua SSH
 deploy_production:
   stage: deploy
   image: alpine:3.22
-  tags:
-    - gitlab-org-medium
   needs:
     - job: build_image
   resource_group: rateanything-production
@@ -80,5 +63,3 @@ deploy_production:
       "$DEPLOY_USER@$DEPLOY_HOST"
       "sudo /usr/local/bin/deploy-rateanything
       '$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA'"
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
