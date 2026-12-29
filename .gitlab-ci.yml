@@ -1,0 +1,65 @@
+stages:
+  - validate
+  - build
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - when: never
+
+variables:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOCKER_DRIVER: overlay2
+
+default:
+  tags:
+    - be-rate-runner
+
+validate_backend:
+  stage: validate
+  image: mcr.microsoft.com/dotnet/sdk:10.0
+  script:
+    - dotnet --info
+    - dotnet restore be_rateanything.csproj
+    - dotnet build be_rateanything.csproj --configuration Release --no-restore
+
+build_image:
+  stage: build
+  image: docker:cli
+  needs:
+    - job: validate_backend
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - docker info
+    - docker build --pull -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+
+deploy_production:
+  stage: deploy
+  image: alpine:3.22
+  needs:
+    - job: build_image
+  resource_group: rateanything-production
+  environment:
+    name: production
+    url: https://api.rateanything.site
+  before_script:
+    - apk add --no-cache openssh-client
+    - test -f "$SSH_PRIVATE_KEY"
+    - test -f "$SSH_KNOWN_HOSTS"
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - cp "$SSH_PRIVATE_KEY" ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
+    - cp "$SSH_KNOWN_HOSTS" ~/.ssh/known_hosts
+    - chmod 600 ~/.ssh/known_hosts
+  script:
+    - >
+      ssh -i ~/.ssh/id_ed25519
+      -o BatchMode=yes
+      -o StrictHostKeyChecking=yes
+      "$DEPLOY_USER@$DEPLOY_HOST"
+      "sudo /usr/local/bin/deploy-rateanything
+      '$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA'"
